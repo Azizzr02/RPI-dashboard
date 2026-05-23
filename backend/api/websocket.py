@@ -174,16 +174,18 @@ async def broadcast_telemetry_update(temperature: float, health_status: str,
 
 
 async def broadcast_frame_received(can_id: int, dlc: int, data: str, decoded: dict = None,
-                                   timestamp: float = None, is_fd: bool = False):
+                                   timestamp: float = None, is_fd: bool = False, direction: str = "rx"):
     """Broadcast CAN frame to all connected clients."""
     message = {
         "type": "frame_received",
         "data": {
             "timestamp": timestamp or time.time(),
+            "received_at": time.time(),
             "can_id": can_id,
             "dlc": dlc,
             "data": data,
             "is_fd": is_fd,
+            "direction": direction,
             "decoded_signals": decoded or {}
         }
     }
@@ -264,10 +266,10 @@ async def stream_real_can_frames():
 
             temperature = _pick(decoded, "temperature", "Temperature", "temp", "Temp")
             if temperature is not None:
-                health_status = str(_pick(decoded, "health_status", "Health_Status", "health", default="Healthy"))
-                temp_rate = float(_pick(decoded, "temp_rate", "Temp_Rate", "temperature_rate", default=0) or 0)
-                cell_delta = float(_pick(decoded, "cell_delta", "Cell_Delta", "cell_imbalance", default=0) or 0)
-                sensor_status = str(_pick(decoded, "sensor_status", "Sensor_Status", default="Online"))
+                health_status = str(_pick(decoded, "health_status", "Health_Status", "HealthStatus", "health", default="Normal"))
+                temp_rate = float(_pick(decoded, "temp_rate", "Temp_Rate", "TempRate", "temperature_rate", default=0) or 0)
+                cell_delta = float(_pick(decoded, "cell_delta", "Cell_Delta", "CellDelta", "cell_imbalance", default=0) or 0)
+                sensor_status = str(_pick(decoded, "sensor_status", "Sensor_Status", "SensorStatus", default="OK"))
                 db.log_telemetry(float(temperature), health_status, temp_rate, cell_delta, sensor_status)
                 await broadcast_telemetry_update(float(temperature), health_status, temp_rate, cell_delta, sensor_status)
 

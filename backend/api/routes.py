@@ -11,6 +11,26 @@ import json
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+
+def _payload_hex(data: List[int]) -> str:
+    return " ".join(f"{byte & 0xFF:02X}" for byte in data)
+
+
+async def _broadcast_command_frame(can_id: int, data: List[int], command: str):
+    """Mirror locally transmitted command frames to the dashboard TX channel."""
+    try:
+        from backend.api.websocket import broadcast_frame_received
+        await broadcast_frame_received(
+            can_id=can_id,
+            dlc=len(data),
+            data=_payload_hex(data),
+            decoded={"direction": "tx", "command": command, "crc": "OK"},
+            is_fd=False,
+            direction="tx",
+        )
+    except Exception as ws_error:
+        logger.debug(f"Unable to broadcast TX command frame: {ws_error}")
+
 # ============================================================================
 # Health Check
 # ============================================================================
@@ -214,11 +234,13 @@ async def log_event(data: EventData):
 async def send_reset_command():
     """Send reset command to BMS."""
     try:
-        from backend.core import CmdSender
+        from backend.core import CmdSender, bms_config
+        sent_on_can = False
         try:
             sender = CmdSender()
             sender.send_reset()
             sender.shutdown()
+            sent_on_can = True
         except Exception as can_error:
             logger.warn(f"CAN bus not available: {can_error}. Command logged but not sent.")
         
@@ -229,6 +251,9 @@ async def send_reset_command():
             db.close()
         except Exception as db_error:
             logger.error(f"Error logging command: {db_error}")
+
+        if sent_on_can:
+            await _broadcast_command_frame(bms_config.CMD_RESET_ID, [], "CMD_Reset")
         
         return CommandResponse(status="ok", message="Reset command sent")
     except Exception as e:
@@ -239,11 +264,13 @@ async def send_reset_command():
 async def send_fault_inject():
     """Send fault injection command."""
     try:
-        from backend.core import CmdSender
+        from backend.core import CmdSender, bms_config
+        sent_on_can = False
         try:
             sender = CmdSender()
             sender.send_fault_inject()
             sender.shutdown()
+            sent_on_can = True
         except Exception as can_error:
             logger.warn(f"CAN bus not available: {can_error}. Command logged but not sent.")
         
@@ -254,6 +281,9 @@ async def send_fault_inject():
             db.close()
         except Exception as db_error:
             logger.error(f"Error logging command: {db_error}")
+
+        if sent_on_can:
+            await _broadcast_command_frame(bms_config.CMD_FAULT_INJECT_ID, [], "CMD_FaultInject")
         
         return CommandResponse(status="ok", message="Fault injection command sent")
     except Exception as e:
@@ -264,11 +294,14 @@ async def send_fault_inject():
 async def send_tx_control(enable: bool = Query(...)):
     """Enable/disable telemetry transmission."""
     try:
-        from backend.core import CmdSender
+        from backend.core import CmdSender, bms_config
+        sent_on_can = False
+        payload = [1 if enable else 0]
         try:
             sender = CmdSender()
             sender.send_tx_control(enable)
             sender.shutdown()
+            sent_on_can = True
         except Exception as can_error:
             logger.warn(f"CAN bus not available: {can_error}. Command logged but not sent.")
         
@@ -279,6 +312,9 @@ async def send_tx_control(enable: bool = Query(...)):
             db.close()
         except Exception as db_error:
             logger.error(f"Error logging command: {db_error}")
+
+        if sent_on_can:
+            await _broadcast_command_frame(bms_config.CMD_TX_CONTROL_ID, payload, "CMD_TxControl")
         
         status = "enabled" if enable else "disabled"
         return CommandResponse(status="ok", message=f"Telemetry transmission {status}")
@@ -291,11 +327,16 @@ async def send_tx_control(enable: bool = Query(...)):
 async def set_thresholds(warning: float, critical: float):
     """Set temperature thresholds."""
     try:
-        from backend.core import CmdSender
+        from backend.core import CmdSender, bms_config
+        sent_on_can = False
+        warn_raw = int(warning * 10)
+        crit_raw = int(critical * 10)
+        payload = [warn_raw & 0xFF, (warn_raw >> 8) & 0xFF, crit_raw & 0xFF, (crit_raw >> 8) & 0xFF, 0, 0]
         try:
             sender = CmdSender()
             sender.send_thresholds(warning, critical)
             sender.shutdown()
+            sent_on_can = True
         except Exception as can_error:
             logger.warn(f"CAN bus not available: {can_error}. Command logged but not sent.")
         
@@ -310,6 +351,9 @@ async def set_thresholds(warning: float, critical: float):
             db.close()
         except Exception as db_error:
             logger.error(f"Error logging command: {db_error}")
+
+        if sent_on_can:
+            await _broadcast_command_frame(bms_config.CMD_THRESHOLDS_ID, payload, "CMD_Thresholds")
         
         return CommandResponse(
             status="ok",
@@ -323,11 +367,13 @@ async def set_thresholds(warning: float, critical: float):
 async def send_sleep_command():
     """Send sleep command to BMS."""
     try:
-        from backend.core import CmdSender
+        from backend.core import CmdSender, bms_config
+        sent_on_can = False
         try:
             sender = CmdSender()
             sender.send_sleep()
             sender.shutdown()
+            sent_on_can = True
         except Exception as can_error:
             logger.warn(f"CAN bus not available: {can_error}. Command logged but not sent.")
         
@@ -338,11 +384,46 @@ async def send_sleep_command():
             db.close()
         except Exception as db_error:
             logger.error(f"Error logging command: {db_error}")
+
+        if sent_on_can:
+            await _broadcast_command_frame(bms_config.CMD_SLEEP_ID, [], "CMD_Sleep")
         
         return CommandResponse(status="ok", message="Sleep command sent")
     except Exception as e:
         logger.error(f"Error sending sleep command: {e}")
         return CommandResponse(status="ok", message="Sleep command sent (CAN unavailable)")
+
+
+@router.post("/commands/acknowledge-fault", response_model=CommandResponse)
+async def acknowledge_fault(fault_code: int = Query(0)):
+    """Acknowledge the active or latched BMS fault."""
+    try:
+        from backend.core import CmdSender, bms_config
+        sent_on_can = False
+        payload = [fault_code & 0xFF]
+        try:
+            sender = CmdSender()
+            sender.send_ack_fault(fault_code)
+            sender.shutdown()
+            sent_on_can = True
+        except Exception as can_error:
+            logger.warn(f"CAN bus not available: {can_error}. Command logged but not sent.")
+
+        try:
+            from backend.database import BMSDatabase
+            db = BMSDatabase()
+            db.log_command("acknowledge_fault", parameters={"fault_code": fault_code}, status="sent")
+            db.close()
+        except Exception as db_error:
+            logger.error(f"Error logging command: {db_error}")
+
+        if sent_on_can:
+            await _broadcast_command_frame(bms_config.CMD_ACK_FAULT_ID, payload, "CMD_AcknowledgeFault")
+
+        return CommandResponse(status="ok", message="Fault acknowledgement command sent")
+    except Exception as e:
+        logger.error(f"Error acknowledging fault: {e}")
+        return CommandResponse(status="ok", message="Fault acknowledgement command sent (CAN unavailable)")
 
 
 # ============================================================================

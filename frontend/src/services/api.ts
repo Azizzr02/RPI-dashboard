@@ -31,10 +31,12 @@ export interface Telemetry {
 export interface CANFrame {
   id?: number;
   timestamp: number;
+  received_at?: number;
   can_id: number;
   dlc: number;
   data: string;
   is_fd: boolean;
+  direction?: 'rx' | 'tx';
   decoded_signals?: Record<string, any>;
 }
 
@@ -304,8 +306,9 @@ export class BMSWebSocket {
   private url: string;
   private listeners: Map<string, Set<(data: any) => void>> = new Map();
   private reconnectAttempts = 0;
-  private maxReconnectAttempts = 5;
+  private maxReconnectAttempts = Infinity;
   private reconnectDelay = 3000;
+  private manualDisconnect = false;
 
  constructor() {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -323,12 +326,19 @@ export class BMSWebSocket {
   connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       try {
+        this.manualDisconnect = false;
+        const wasReconnect = this.reconnectAttempts > 0;
         this.ws = new WebSocket(this.url);
 
         this.ws.onopen = () => {
           console.log('✓ WebSocket connected');
           this.reconnectAttempts = 0;
           this.sendMessage({ type: 'subscribe', channels: ['telemetry', 'frames', 'alerts'] });
+          if (wasReconnect) {
+            telemetryApi.getHistory(1, 50)
+              .then((history) => this.emit('telemetry_history_recovered', history))
+              .catch((error) => console.warn('Could not refresh telemetry history after reconnect:', error));
+          }
           resolve();
         };
 
@@ -349,7 +359,9 @@ export class BMSWebSocket {
 
         this.ws.onclose = (event) => {
           console.log(`WebSocket disconnected (code: ${event.code}, reason: ${event.reason})`);
-          this.attemptReconnect();
+          if (!this.manualDisconnect) {
+            this.attemptReconnect();
+          }
         };
       } catch (error) {
         reject(error);
@@ -410,7 +422,7 @@ export class BMSWebSocket {
   private attemptReconnect(): void {
     if (this.reconnectAttempts < this.maxReconnectAttempts) {
       this.reconnectAttempts++;
-      console.log(`Reconnecting in ${this.reconnectDelay}ms... (${this.reconnectAttempts}/${this.maxReconnectAttempts})`);
+      console.log(`Reconnecting in ${this.reconnectDelay}ms... (${this.reconnectAttempts})`);
       setTimeout(() => this.connect(), this.reconnectDelay);
     } else {
       console.error('Max reconnection attempts reached');
@@ -421,6 +433,7 @@ export class BMSWebSocket {
    * Disconnect WebSocket
    */
   disconnect(): void {
+    this.manualDisconnect = true;
     if (this.ws) {
       this.ws.close();
       this.ws = null;
