@@ -1,0 +1,18 @@
+# Ignore everything by default, then allow backend and frontend only
+*
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+!.gitignore
+
+# Common artifacts inside allowed folders
+venv/
+frontend/node_modules/
+frontend/build/
+frontend/.env
+__pycache__/
+*.pyc
+bms_data.db
+.DS_Store
+Thumbs.db
