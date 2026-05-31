@@ -21,18 +21,34 @@ type CommandLog = {
   detail: string;
 };
 
-const FRAME_COLORS = ['#38bdf8', '#22c55e', '#f59e0b', '#ef4444', '#a78bfa', '#14b8a6'];
+const SEGULA = {
+  primary: '#164564',
+  primaryLight: '#2f7ca6',
+  primarySoft: '#7fb4ce',
+  surface: '#0b2230',
+  surfaceRaised: '#102f40',
+  surfaceDark: '#06141c',
+  border: '#244657',
+  text: '#f7fafc',
+  muted: '#b6c5ce',
+  steel: '#8fa6b5',
+  danger: '#d72638',
+  warning: '#d89b24',
+  success: '#2e9d68',
+  fault: '#b94073',
+};
+
+const FRAME_COLORS = [SEGULA.primarySoft, SEGULA.success, SEGULA.warning, SEGULA.danger, SEGULA.primaryLight, SEGULA.steel];
 const formatHex = (id: number) => `0x${id.toString(16).toUpperCase().padStart(3, '0')}`;
 const liveDotClass = (severity: Severity) =>
-  severity === 'fault' ? 'bg-fuchsia-400' : severity === 'critical' ? 'bg-rose-400' : severity === 'warning' ? 'bg-amber-400' : 'bg-emerald-400';
+  severity === 'fault' ? 'bg-segula-fault' : severity === 'critical' ? 'bg-segula-red' : severity === 'warning' ? 'bg-segula-amber' : 'bg-segula-green';
 const headerAccentClass = (accent: string) =>
   ({
-    cyan: 'text-cyan-300',
-    emerald: 'text-emerald-300',
-    sky: 'text-sky-300',
-    amber: 'text-amber-300',
-    rose: 'text-rose-300',
-  }[accent] || 'text-slate-300');
+    brand: 'text-segula-blueLight',
+    neutral: 'text-segula-white',
+    amber: 'text-segula-amber',
+    danger: 'text-segula-red',
+  }[accent] || 'text-segula-muted');
 
 const frameColor = (canId: number) => FRAME_COLORS[Math.abs(canId) % FRAME_COLORS.length];
 const formatTime = (timeUs: number) => {
@@ -261,26 +277,27 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
   }, [setSelectedFrame]);
 
   return (
-    <div className="min-h-screen p-3 text-slate-100 sm:p-5 xl:p-6">
-      <header className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-700/70 bg-slate-950/80 px-4 py-3 shadow-instrument backdrop-blur lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.28em] text-cyan-300">BMS CAN-FD Workbench</div>
-          <h1 className="mt-1 text-2xl font-black tracking-normal text-white lg:text-3xl">BMS TELEMETRY DASHBOARD</h1>
+    <div className="min-h-screen p-3 text-segula-white sm:p-5 xl:p-6">
+      <header className="mb-4 flex max-w-full flex-col gap-3 overflow-hidden rounded-md border border-segula-line bg-segula-navyPanel/92 px-4 py-3 shadow-panel backdrop-blur lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-segula-blueLight">SEGULA TECHNOLOGIES</div>
+          <h1 className="mt-1 max-w-full break-words text-xl font-black leading-tight tracking-normal text-segula-white sm:text-2xl lg:text-3xl">BMS TELEMETRY DASHBOARD</h1>
+          <div className="mt-1 font-mono text-[11px] uppercase tracking-[0.12em] text-segula-steel">BMS CAN-FD Workbench</div>
         </div>
-        <div className="grid grid-cols-2 gap-2 font-mono text-xs sm:grid-cols-5">
-          <HeaderStat label="Mode" value={mode.toUpperCase()} accent="cyan" />
-          <HeaderStat label="Frames" value={String(frames.length)} accent="emerald" />
-          <HeaderStat label="FPS" value={fps.toFixed(0)} accent="sky" />
+        <div className="grid w-full grid-cols-2 gap-2 font-mono text-xs sm:grid-cols-3 lg:w-auto xl:grid-cols-5">
+          <HeaderStat label="Mode" value={mode.toUpperCase()} accent="brand" />
+          <HeaderStat label="Frames" value={String(frames.length)} accent="neutral" />
+          <HeaderStat label="FPS" value={fps.toFixed(0)} accent="neutral" />
           <HeaderStat label="Latency" value={latencyText} accent="amber" />
-          <HeaderStat label="Errors" value={String(errorCount)} accent="rose" />
+          <HeaderStat label="Errors" value={String(errorCount)} accent="danger" />
         </div>
         <div className="flex items-center gap-2">
           <LiveStatusDot />
-          <span className="font-mono text-xs text-slate-300">{transportLabel}</span>
+          <span className="font-mono text-xs text-segula-muted">{transportLabel}</span>
           <select
             value={mode}
             onChange={(event) => setMode(event.target.value as 'live' | 'recorded')}
-            className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-100"
+            className="rounded border border-segula-line bg-segula-graphite px-2 py-1 text-xs text-segula-white outline-none focus:border-segula-blueLight"
           >
             <option value="live">Live</option>
             <option value="recorded">Recorded</option>
@@ -288,7 +305,7 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
         </div>
       </header>
 
-      {toast && <div className="fixed right-5 top-5 z-50 rounded-md border border-cyan-400/40 bg-cyan-950 px-4 py-3 text-sm text-cyan-100 shadow-glow">{toast}</div>}
+      {toast && <div className="fixed right-5 top-5 z-50 rounded border border-segula-blue bg-segula-navyRaised px-4 py-3 text-sm text-segula-white shadow-panel">{toast}</div>}
 
       <section className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-6">
         <TemperatureMetricCard />
@@ -300,44 +317,44 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(520px,0.7fr)]">
-        <section className="rounded-lg border border-slate-700/80 bg-slate-950/80 p-4 shadow-instrument">
+        <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 p-4 shadow-panel">
           <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-[0.18em]">Temperature Trend</h2>
-              <p className="font-mono text-xs text-slate-400">Live BMS temperature with active thresholds</p>
+              <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-segula-white">Temperature Trend</h2>
+              <p className="font-mono text-xs text-segula-steel">Live BMS temperature with active thresholds</p>
             </div>
-            <span className="font-mono text-xs text-slate-400">10 Hz buffer</span>
+            <span className="font-mono text-xs text-segula-steel">10 Hz buffer</span>
           </div>
           <div className="h-[420px] xl:h-[560px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={chartData}
               >
-                <CartesianGrid stroke="#233047" strokeDasharray="3 8" />
-                <XAxis dataKey="time" tick={{ fill: '#94a3b8', fontSize: 10 }} stroke="#475569" />
-                <YAxis domain={[-40, 120]} ticks={[-40, 0, 40, 80, 120]} stroke="#475569" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                <Tooltip content={<TemperatureTooltip />} cursor={{ stroke: '#22d3ee' }} />
-                <ReferenceLine y={warningThreshold} stroke="#f59e0b" strokeDasharray="6 5" label={{ value: `${warningThreshold}C`, fill: '#fbbf24', fontSize: 10 }} />
-                <ReferenceLine y={criticalThreshold} stroke="#ef4444" strokeDasharray="6 5" label={{ value: `${criticalThreshold}C`, fill: '#f87171', fontSize: 10 }} />
-                <Line type="monotone" dataKey="temperature" stroke="#22d3ee" strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: '#f8fafc', stroke: '#22d3ee' }} isAnimationActive={false} />
+                <CartesianGrid stroke="rgba(143,166,181,0.18)" strokeDasharray="3 8" />
+                <XAxis dataKey="time" tick={{ fill: SEGULA.steel, fontSize: 10 }} stroke={SEGULA.border} />
+                <YAxis domain={[-40, 120]} ticks={[-40, 0, 40, 80, 120]} stroke={SEGULA.border} tick={{ fill: SEGULA.steel, fontSize: 11 }} />
+                <Tooltip content={<TemperatureTooltip />} cursor={{ stroke: SEGULA.primarySoft }} />
+                <ReferenceLine y={warningThreshold} stroke={SEGULA.warning} strokeDasharray="6 5" label={{ value: `${warningThreshold}C`, fill: SEGULA.warning, fontSize: 10 }} />
+                <ReferenceLine y={criticalThreshold} stroke={SEGULA.danger} strokeDasharray="6 5" label={{ value: `${criticalThreshold}C`, fill: SEGULA.danger, fontSize: 10 }} />
+                <Line type="monotone" dataKey="temperature" stroke={SEGULA.primarySoft} strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: SEGULA.text, stroke: SEGULA.primarySoft }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-3 rounded-md border border-slate-800 bg-slate-900/70 px-3 py-2 font-mono text-xs text-slate-300">
+          <div className="mt-3 rounded border border-segula-line bg-segula-graphite/70 px-3 py-2 font-mono text-xs text-segula-muted">
             Active thresholds: warning {warningThreshold}\u00b0C / critical {criticalThreshold}\u00b0C
           </div>
         </section>
 
-        <section className="rounded-lg border border-slate-700/80 bg-slate-950/80 p-4 shadow-instrument">
+        <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 p-4 shadow-panel">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold uppercase tracking-[0.18em]">Monitoring</h2>
-            <button className="rounded-md bg-cyan-600 px-3 py-1.5 text-sm font-bold text-white hover:bg-cyan-500" onClick={() => setAnalyzerOpen(true)}>
+            <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-segula-white">Monitoring</h2>
+            <button className="rounded border border-segula-blue bg-segula-navy px-3 py-1.5 text-sm font-bold text-white transition hover:bg-segula-blue" onClick={() => setAnalyzerOpen(true)}>
               Open Analyzer
             </button>
           </div>
           <div className="grid gap-3">
             <FrameDetails frame={latestFrame} latency={latencyText} warning={warningThreshold} critical={criticalThreshold} />
-            <div className="rounded-md border border-slate-800 bg-slate-900/70 px-3 py-2 font-mono text-xs text-slate-300">
+            <div className="rounded border border-segula-line bg-segula-graphite/70 px-3 py-2 font-mono text-xs text-segula-muted">
               Latest frame {latestFrame ? formatHex(latestFrame.can_id) : 'waiting'} / buffered {frames.length} / decoded {decodedFrames.length}
             </div>
           </div>
@@ -345,18 +362,18 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
       </section>
 
       {analyzerOpen && (
-        <div className="fixed inset-0 z-40 overflow-auto bg-slate-950 text-slate-100">
-          <div className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
+        <div className="fixed inset-0 z-40 overflow-auto bg-segula-navyDark text-segula-white">
+          <div className="sticky top-0 z-50 flex flex-wrap items-center justify-between gap-3 border-b border-segula-line bg-segula-navyDark/95 px-4 py-3 backdrop-blur">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-[0.18em]">CAN Frame Analyzer</h2>
-              <p className="font-mono text-xs text-slate-400">Live capture with decoded frames and timing tools</p>
+              <h2 className="text-sm font-bold uppercase tracking-[0.14em]">CAN Frame Analyzer</h2>
+              <p className="font-mono text-xs text-segula-steel">Live capture with decoded frames and timing tools</p>
             </div>
-            <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={() => setAnalyzerOpen(false)}>
+            <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => setAnalyzerOpen(false)}>
               Close
             </button>
           </div>
           <main className="p-3 sm:p-4">
-            <section className="rounded-lg border border-slate-700/80 bg-slate-950/80 shadow-instrument">
+            <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 shadow-panel">
           <LogicAnalyzerView
             frames={frames}
             selected={selected}
@@ -389,20 +406,20 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
         />
       </section>
 
-      <footer className="mt-4 rounded-lg border border-slate-800 bg-slate-950/80 px-4 py-3">
-        <div className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Command Results</div>
+      <footer className="mt-4 rounded-md border border-segula-line bg-segula-navyPanel/92 px-4 py-3 shadow-panel">
+        <div className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-segula-steel">Command Results</div>
         <div className="grid gap-2 md:grid-cols-5">
           {commandLog.length === 0 ? (
-            <div className="font-mono text-xs text-slate-500">No commands sent this session.</div>
+            <div className="font-mono text-xs text-segula-steel">No commands sent this session.</div>
           ) : (
             commandLog.map((item) => (
-              <div key={`${item.at}-${item.label}`} className="rounded-md border border-slate-800 bg-slate-900/70 p-2">
+              <div key={`${item.at}-${item.label}`} className="rounded border border-segula-line bg-segula-graphite/70 p-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-100">{item.label}</span>
-                  <span className={item.status === 'sent' ? 'text-xs text-emerald-300' : 'text-xs text-amber-300'}>{item.status}</span>
+                  <span className="text-xs font-semibold text-segula-white">{item.label}</span>
+                  <span className={item.status === 'sent' ? 'text-xs text-segula-green' : 'text-xs text-segula-amber'}>{item.status}</span>
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-slate-400">{new Date(item.at).toLocaleTimeString()}</div>
-                <div className="mt-1 text-[11px] text-slate-400">{item.detail}</div>
+                <div className="mt-1 font-mono text-[11px] text-segula-steel">{new Date(item.at).toLocaleTimeString()}</div>
+                <div className="mt-1 text-[11px] text-segula-muted">{item.detail}</div>
               </div>
             ))
           )}
@@ -413,9 +430,9 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
 };
 
 const HeaderStat: React.FC<{ label: string; value: string; accent: string }> = React.memo(({ label, value, accent }) => (
-  <div className="rounded-md border border-slate-800 bg-slate-900/70 px-3 py-2">
-    <div className="text-[10px] uppercase tracking-[0.18em] text-slate-500">{label}</div>
-    <div className={`${headerAccentClass(accent)} mt-1 text-sm font-bold`}>{value}</div>
+  <div className="min-w-[7.75rem] rounded border border-segula-line bg-segula-graphite/70 px-3 py-2">
+    <div className="text-[10px] uppercase tracking-[0.14em] text-segula-steel">{label}</div>
+    <div className={`${headerAccentClass(accent)} mt-1 min-w-[7ch] whitespace-nowrap text-sm font-bold tabular-nums`}>{value}</div>
   </div>
 ));
 
@@ -424,16 +441,16 @@ const LiveStatusDot: React.FC = React.memo(() => {
   const warning = useBMSStore((state) => state.warningThreshold);
   const critical = useBMSStore((state) => state.criticalThreshold);
   const severity = getSeverity(telemetry, warning, critical);
-  return <span className={`blink h-2.5 w-2.5 rounded-full ${liveDotClass(severity)} shadow-glow`} />;
+  return <span className={`blink h-2.5 w-2.5 rounded-full ${liveDotClass(severity)}`} />;
 });
 
 const TemperatureTooltip: React.FC<any> = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
   return (
-    <div className="rounded-md border border-slate-700 bg-slate-950/95 p-3 font-mono text-xs shadow-glow">
-      <div className="text-cyan-300">{Number(point.temperature).toFixed(1)} C</div>
-      <div className="text-slate-500">{new Date(point.timestamp * 1000).toLocaleTimeString()}</div>
+    <div className="rounded border border-segula-line bg-segula-navyDark/95 p-3 font-mono text-xs shadow-panel">
+      <div className="text-segula-blueLight">{Number(point.temperature).toFixed(1)} C</div>
+      <div className="text-segula-steel">{new Date(point.timestamp * 1000).toLocaleTimeString()}</div>
     </div>
   );
 };
@@ -504,26 +521,26 @@ const buildAnalyzerFrame = (frame: CANFrame): { bits: string; fields: AnalyzerFi
   const esi = String(frame.decoded_signals?.esi ?? frame.decoded_signals?.ESI ?? '0') === '1' ? '1' : '0';
   const crcWidth = frame.is_fd ? (bytes.length > 16 ? 21 : 17) : 15;
 
-  addField('SOF', '0', '#fb923c');
-  addField(`ID ${formatHex(frame.can_id)}`, idBits, '#d946ef');
+  addField('SOF', '0', SEGULA.warning);
+  addField(`ID ${formatHex(frame.can_id)}`, idBits, SEGULA.primarySoft);
   if (frame.is_fd) {
-    addField('RRS', '0', '#c084fc');
-    addField('IDE', '0', '#c084fc');
-    addField('FDF', '1', '#c084fc');
-    addField('r0', '0', '#c084fc');
-    addField(`BRS ${brs}`, brs, '#c084fc');
-    addField(`ESI ${esi}`, esi, '#c084fc');
+    addField('RRS', '0', SEGULA.steel);
+    addField('IDE', '0', SEGULA.steel);
+    addField('FDF', '1', SEGULA.steel);
+    addField('r0', '0', SEGULA.steel);
+    addField(`BRS ${brs}`, brs, SEGULA.steel);
+    addField(`ESI ${esi}`, esi, SEGULA.steel);
   } else {
-    addField('RTR', '0', '#c084fc');
-    addField('IDE', '0', '#c084fc');
-    addField('r0', '0', '#c084fc');
+    addField('RTR', '0', SEGULA.steel);
+    addField('IDE', '0', SEGULA.steel);
+    addField('r0', '0', SEGULA.steel);
   }
-  addField(`DLC ${frame.dlc}`, dlcBits, '#a855f7');
-  addField(`DATA ${bytes.length ? bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, '0')).join(' ') : '--'}`, dataBits, '#9333ea');
-  addField(`CRC ${crcValue(frame, crcWidth)}`, crcBits(frame, crcWidth), '#ec4899');
-  addField('CRC DEL', '1', '#f472b6');
-  addField('ACK', '01', '#14b8a6');
-  addField('EOF', '1111111', '#64748b');
+  addField(`DLC ${frame.dlc}`, dlcBits, SEGULA.primaryLight);
+  addField(`DATA ${bytes.length ? bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, '0')).join(' ') : '--'}`, dataBits, SEGULA.primary);
+  addField(`CRC ${crcValue(frame, crcWidth)}`, crcBits(frame, crcWidth), SEGULA.danger);
+  addField('CRC DEL', '1', SEGULA.danger);
+  addField('ACK', '01', SEGULA.success);
+  addField('EOF', '1111111', SEGULA.border);
   return { bits, fields };
 };
 const frameBits = (frame: CANFrame) => {
@@ -765,7 +782,7 @@ const LogicAnalyzerView: React.FC<{
       ctx.save();
       ctx.scale(ratio, ratio);
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#171717';
+      ctx.fillStyle = SEGULA.surfaceDark;
       ctx.fillRect(0, 0, width, height);
 
       const labelWidth = Math.min(210, Math.max(150, width * 0.12));
@@ -774,8 +791,8 @@ const LogicAnalyzerView: React.FC<{
       const gap = 28;
       const laneHeight = Math.max(210, (height - rulerHeight - gap - 30) / 2);
       const lanes: Array<{ key: AnalyzerLane; label: string; name: string; color: string; top: number }> = [
-        { key: 'stmToRpi', label: 'CH0', name: 'STM32 -> RPi', color: '#eab308', top: rulerHeight + 12 },
-        { key: 'rpiToStm', label: 'CH1', name: 'RPi -> STM32', color: '#38bdf8', top: rulerHeight + 12 + laneHeight + gap },
+        { key: 'stmToRpi', label: 'CH0', name: 'STM32 -> RPi', color: SEGULA.warning, top: rulerHeight + 12 },
+        { key: 'rpiToStm', label: 'CH1', name: 'RPi -> STM32', color: SEGULA.primarySoft, top: rulerHeight + 12 + laneHeight + gap },
       ];
       const sourceFrames = stateRef.current.playing ? framesRef.current : frozenFrames.current;
       const ordered = sourceFrames
@@ -812,7 +829,7 @@ const LogicAnalyzerView: React.FC<{
       const x = (timeUs: number) => labelWidth + ((timeUs - viewStartUs) / windowUs) * plotWidth;
       scaleRef.current = { labelWidth, plotWidth, windowUs, viewStartUs, originUs, captureStartUs, captureEndUs };
 
-      ctx.strokeStyle = '#334155';
+      ctx.strokeStyle = SEGULA.border;
       ctx.lineWidth = 1;
       const ticks = Math.max(5, Math.floor(plotWidth / 210));
       for (let i = 0; i <= ticks; i += 1) {
@@ -824,28 +841,28 @@ const LogicAnalyzerView: React.FC<{
         ctx.lineTo(tickX, height - 16);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = SEGULA.text;
         ctx.font = '700 13px "JetBrains Mono", monospace';
         ctx.fillText(formatAnalyzerTime(tick, originUs), tickX + 6, 28);
       }
 
-      ctx.fillStyle = '#111827';
+      ctx.fillStyle = SEGULA.surface;
       ctx.fillRect(0, rulerHeight - 8, labelWidth - 8, height - rulerHeight + 8);
       lanes.forEach((lane) => {
         const highY = lane.top + 54;
         const lowY = lane.top + laneHeight - 54;
         ctx.fillStyle = lane.color;
         ctx.fillRect(0, lane.top, 7, laneHeight);
-        ctx.fillStyle = '#111827';
+        ctx.fillStyle = SEGULA.surface;
         ctx.fillRect(9, lane.top, labelWidth - 18, laneHeight);
-        ctx.strokeStyle = '#293548';
+        ctx.strokeStyle = SEGULA.border;
         ctx.lineWidth = 1;
         ctx.strokeRect(9, lane.top, labelWidth - 18, laneHeight);
         ctx.beginPath();
         ctx.moveTo(0, lane.top);
         ctx.lineTo(width, lane.top);
         ctx.stroke();
-        ctx.strokeStyle = '#334155';
+        ctx.strokeStyle = SEGULA.border;
         ctx.setLineDash([5, 8]);
         ctx.beginPath();
         ctx.moveTo(labelWidth, highY);
@@ -854,10 +871,10 @@ const LogicAnalyzerView: React.FC<{
         ctx.lineTo(width - 12, lowY);
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = '#e5e7eb';
+        ctx.fillStyle = SEGULA.text;
         ctx.font = '800 16px "JetBrains Mono", monospace';
         ctx.fillText(lane.label, 22, lane.top + 33);
-        ctx.fillStyle = '#d1d5db';
+        ctx.fillStyle = SEGULA.muted;
         ctx.font = '12px "JetBrains Mono", monospace';
         ctx.fillText(lane.name, 22, lane.top + 55);
         ctx.fillStyle = lane.color;
@@ -866,14 +883,14 @@ const LogicAnalyzerView: React.FC<{
         ctx.fill();
         ctx.font = '800 12px "JetBrains Mono", monospace';
         ctx.fillText('CAN-FD', 42, lane.top + 88);
-        ctx.fillStyle = '#d1d5db';
+        ctx.fillStyle = SEGULA.muted;
         ctx.font = '800 13px "JetBrains Mono", monospace';
         ctx.fillText('H', labelWidth - 42, highY + 4);
         ctx.fillText('L', labelWidth - 42, lowY + 4);
       });
 
       if (layouts.length === 0) {
-        ctx.fillStyle = '#64748b';
+        ctx.fillStyle = SEGULA.steel;
         ctx.font = '700 18px "JetBrains Mono", monospace';
         ctx.fillText('Waiting for live CAN frames...', labelWidth + 34, rulerHeight + 82);
         ctx.restore();
@@ -910,14 +927,14 @@ const LogicAnalyzerView: React.FC<{
           ctx.moveTo(markerX, laneMeta.top + 8);
           ctx.lineTo(markerX, laneMeta.top + laneHeight - 8);
           ctx.stroke();
-          ctx.fillStyle = isSelected ? '#22d3ee' : laneMeta.color;
+          ctx.fillStyle = isSelected ? SEGULA.primarySoft : laneMeta.color;
           ctx.fillRect(markerX - 1, laneMeta.top + 8, 2, 18);
         }
 
         if (isSelected) {
-          ctx.fillStyle = 'rgba(34, 211, 238, 0.08)';
+          ctx.fillStyle = 'rgba(127, 180, 206, 0.12)';
           ctx.fillRect(startX, laneMeta.top + 6, Math.max(4, endX - startX), laneHeight - 12);
-          ctx.strokeStyle = '#22d3ee';
+          ctx.strokeStyle = SEGULA.primarySoft;
           ctx.lineWidth = 2;
           ctx.setLineDash([6, 5]);
           ctx.strokeRect(startX, laneMeta.top + 6, Math.max(4, endX - startX), laneHeight - 12);
@@ -941,7 +958,7 @@ const LogicAnalyzerView: React.FC<{
           ctx.globalAlpha = isSelected ? 1 : 0.9;
           ctx.fillRect(sx, laneMeta.top + 10, Math.max(2, visibleWidth), 29);
           ctx.globalAlpha = 1;
-          ctx.strokeStyle = '#111827';
+          ctx.strokeStyle = SEGULA.surfaceDark;
           ctx.lineWidth = 1;
           ctx.strokeRect(sx, laneMeta.top + 10, Math.max(2, visibleWidth), 29);
           if (visibleWidth > 22) {
@@ -949,7 +966,7 @@ const LogicAnalyzerView: React.FC<{
             ctx.beginPath();
             ctx.rect(sx + 3, laneMeta.top + 10, Math.max(2, visibleWidth - 6), 29);
             ctx.clip();
-            ctx.fillStyle = '#111827';
+            ctx.fillStyle = SEGULA.surfaceDark;
             ctx.font = '900 12px "JetBrains Mono", monospace';
             const shortLabel = field.label.startsWith('ID ') || field.label.startsWith('DLC ') || field.label.startsWith('DATA ') || field.label.startsWith('CRC ')
               ? field.label
@@ -992,7 +1009,7 @@ const LogicAnalyzerView: React.FC<{
         ctx.stroke();
 
         if (windowUs <= 2_000 && endX - startX > 220) {
-          ctx.fillStyle = '#cbd5e1';
+          ctx.fillStyle = SEGULA.muted;
           ctx.font = '700 11px "JetBrains Mono", monospace';
           layout.bits.slice(0, 96).split('').forEach((bit, bitIndex) => {
             const bitStart = x(layout.startUs + bitIndex * bitDurationUs);
@@ -1003,7 +1020,7 @@ const LogicAnalyzerView: React.FC<{
 
         if (isSelected) {
           const bracketY = Math.min(height - 42, laneMeta.top + laneHeight + 18);
-          ctx.strokeStyle = '#f8fafc';
+          ctx.strokeStyle = SEGULA.text;
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(startX, bracketY);
@@ -1013,7 +1030,7 @@ const LogicAnalyzerView: React.FC<{
           ctx.moveTo(endX, bracketY - 12);
           ctx.lineTo(endX, bracketY + 12);
           ctx.stroke();
-          ctx.fillStyle = '#f8fafc';
+          ctx.fillStyle = SEGULA.text;
           ctx.font = '900 15px "JetBrains Mono", monospace';
           ctx.fillText(`${formatTime(layout.endUs - layout.startUs)}`, Math.max(labelWidth + 8, (startX + endX) / 2 - 42), bracketY - 16);
         }
@@ -1022,13 +1039,13 @@ const LogicAnalyzerView: React.FC<{
 
       const cursorTimeUs = stateRef.current.cursorTimeUs || viewStartUs + windowUs * 0.5;
       const cursorX = x(clampNumber(cursorTimeUs, viewStartUs, viewEndUs));
-      ctx.strokeStyle = '#22d3ee';
+      ctx.strokeStyle = SEGULA.primarySoft;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(cursorX, 18);
       ctx.lineTo(cursorX, height - 18);
       ctx.stroke();
-      ctx.fillStyle = '#67e8f9';
+      ctx.fillStyle = SEGULA.primarySoft;
       ctx.font = '800 12px "JetBrains Mono", monospace';
       ctx.fillText(formatAnalyzerTime(cursorTimeUs, originUs), cursorX + 6, height - 16);
 
@@ -1043,36 +1060,36 @@ const LogicAnalyzerView: React.FC<{
         ctx.stroke();
         ctx.fillStyle = color;
         ctx.fillRect(markerX - 12, 38, 24, 22);
-        ctx.fillStyle = '#111827';
+        ctx.fillStyle = SEGULA.surfaceDark;
         ctx.font = '900 12px "JetBrains Mono", monospace';
         ctx.fillText(label, markerX - 4, 53);
       };
-      if (stateRef.current.markerAUs !== null) drawMarker(stateRef.current.markerAUs, 'A', '#fb7185');
-      if (stateRef.current.markerBUs !== null) drawMarker(stateRef.current.markerBUs, 'B', '#fb7185');
+      if (stateRef.current.markerAUs !== null) drawMarker(stateRef.current.markerAUs, 'A', SEGULA.danger);
+      if (stateRef.current.markerBUs !== null) drawMarker(stateRef.current.markerBUs, 'B', SEGULA.danger);
       if (stateRef.current.markerAUs !== null && stateRef.current.markerBUs !== null) {
         const left = Math.min(stateRef.current.markerAUs, stateRef.current.markerBUs);
         const right = Math.max(stateRef.current.markerAUs, stateRef.current.markerBUs);
         const leftX = x(clampNumber(left, viewStartUs, viewEndUs));
         const rightX = x(clampNumber(right, viewStartUs, viewEndUs));
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+        ctx.fillStyle = 'rgba(215, 38, 56, 0.14)';
         ctx.fillRect(leftX, 56, Math.max(1, rightX - leftX), height - 92);
-        ctx.strokeStyle = '#fb7185';
+        ctx.strokeStyle = SEGULA.danger;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(leftX, 74);
         ctx.lineTo(rightX, 74);
         ctx.stroke();
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = SEGULA.text;
         ctx.font = '900 15px "JetBrains Mono", monospace';
         ctx.fillText(`Delta ${formatTime(right - left)}`, Math.max(labelWidth + 12, (leftX + rightX) / 2 - 72), 70);
-        ctx.fillStyle = 'rgba(31, 31, 36, 0.94)';
+        ctx.fillStyle = 'rgba(6, 20, 28, 0.94)';
         ctx.fillRect(width - 310, 82, 286, 122);
-        ctx.strokeStyle = '#475569';
+        ctx.strokeStyle = SEGULA.border;
         ctx.strokeRect(width - 310, 82, 286, 122);
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = SEGULA.text;
         ctx.font = '900 16px "JetBrains Mono", monospace';
         ctx.fillText('Timing Markers', width - 292, 112);
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = SEGULA.muted;
         ctx.font = '700 13px "JetBrains Mono", monospace';
         ctx.fillText(`A ${formatAnalyzerTime(stateRef.current.markerAUs, originUs)}`, width - 292, 142);
         ctx.fillText(`B ${formatAnalyzerTime(stateRef.current.markerBUs, originUs)}`, width - 292, 166);
@@ -1117,30 +1134,30 @@ const LogicAnalyzerView: React.FC<{
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-segula-line px-4 py-3">
         <div>
-          <h2 className="text-sm font-bold uppercase tracking-[0.18em] text-slate-100">CAN Bus Logic Analyzer</h2>
-          <p className="font-mono text-xs text-slate-400">Cursor {view.cursorLabel} / window {formatTime(view.windowUs)}</p>
+          <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-segula-white">CAN Bus Logic Analyzer</h2>
+          <p className="font-mono text-xs text-segula-steel">Cursor {view.cursorLabel} / window {formatTime(view.windowUs)}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={togglePlaying}>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={togglePlaying}>
             {view.playing ? 'Pause' : 'Play'}
           </button>
-          <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={() => zoomAt(1 / 1.18)}>-</button>
-          <span className="w-24 text-center font-mono text-xs text-slate-300">{formatTime(view.windowUs)}</span>
-          <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={() => zoomAt(1.18)}>+</button>
-          <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={() => panBy(-1)}>Older</button>
-          <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={() => panBy(1)}>Newer</button>
-          <button className="rounded-md border border-rose-500/60 bg-rose-950/60 px-3 py-1.5 text-sm hover:border-rose-300" onClick={() => setMarker('A')}>A</button>
-          <button className="rounded-md border border-rose-500/60 bg-rose-950/60 px-3 py-1.5 text-sm hover:border-rose-300" onClick={() => setMarker('B')}>B</button>
-          <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={clearMarkers}>Clear</button>
-          <button className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm hover:border-cyan-400" onClick={resetView}>Reset</button>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => zoomAt(1 / 1.18)}>-</button>
+          <span className="w-24 text-center font-mono text-xs text-segula-muted">{formatTime(view.windowUs)}</span>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => zoomAt(1.18)}>+</button>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => panBy(-1)}>Older</button>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => panBy(1)}>Newer</button>
+          <button className="rounded border border-segula-red/70 bg-segula-red/20 px-3 py-1.5 text-sm transition hover:border-segula-red" onClick={() => setMarker('A')}>A</button>
+          <button className="rounded border border-segula-red/70 bg-segula-red/20 px-3 py-1.5 text-sm transition hover:border-segula-red" onClick={() => setMarker('B')}>B</button>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={clearMarkers}>Clear</button>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={resetView}>Reset</button>
         </div>
       </div>
 
       <div
         ref={shellRef}
-        className="logic-analyzer-touch logic-grid h-[calc(100vh-275px)] min-h-[690px] overflow-hidden border-t border-slate-800 bg-[#171717]"
+        className="logic-analyzer-touch logic-grid h-[calc(100vh-275px)] min-h-[690px] overflow-hidden border-t border-segula-line bg-segula-navyDark"
         onWheel={(event) => {
           if (event.shiftKey) {
             event.preventDefault();
@@ -1203,10 +1220,10 @@ const LogicAnalyzerView: React.FC<{
         }}
         />
       </div>
-      <div className="border-t border-slate-800 px-4 py-2">
+      <div className="border-t border-segula-line px-4 py-2">
         <input
           aria-label="Logic analyzer horizontal position"
-          className="w-full accent-cyan-400"
+          className="w-full accent-segula-blueLight"
           min={0}
           max={100}
           step={0.1}
@@ -1215,7 +1232,7 @@ const LogicAnalyzerView: React.FC<{
           onChange={(event) => seekPercent(Number(event.target.value))}
         />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 px-4 py-2 font-mono text-xs text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-segula-line px-4 py-2 font-mono text-xs text-segula-steel">
         <span>Pinch zooms around the pointer. Shift-wheel or arrows pan. A/B place timing markers. Space freezes the capture.</span>
         <span>Visible {formatTime(view.windowUs)} / frames {view.visibleCount}{view.markerDelta ? ` / Delta ${view.markerDelta}` : ''}</span>
       </div>
@@ -1230,19 +1247,19 @@ const MetricCard: React.FC<{ label: string; value: string; detail: string; state
   state,
 }) => {
   const palette = {
-    normal: 'border-emerald-400/40 bg-emerald-950/20 text-emerald-300',
-    warning: 'border-amber-400/50 bg-amber-950/20 text-amber-300',
-    critical: 'border-rose-400/60 bg-rose-950/30 text-rose-300',
-    fault: 'border-fuchsia-400/60 bg-fuchsia-950/30 text-fuchsia-300',
+    normal: 'border-l-segula-green text-segula-green',
+    warning: 'border-l-segula-amber text-segula-amber',
+    critical: 'border-l-segula-red text-segula-red',
+    fault: 'border-l-segula-fault text-segula-fault',
   }[state];
   return (
-    <article className={`rounded-lg border ${palette} p-4 shadow-glow`} title={detail}>
+    <article className={`rounded-md border border-segula-line border-l-4 bg-segula-navyPanel/92 p-4 shadow-panel ${palette}`} title={detail}>
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{label}</span>
+        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-segula-steel">{label}</span>
         <span className="h-2.5 w-2.5 rounded-full bg-current" />
       </div>
-      <div className="mt-3 min-h-9 font-mono text-2xl font-black text-slate-50">{value}</div>
-      <div className="mt-2 text-xs text-slate-400">{detail}</div>
+      <div className="mt-3 min-h-9 font-mono text-2xl font-black text-segula-white">{value}</div>
+      <div className="mt-2 text-xs text-segula-steel">{detail}</div>
     </article>
   );
 });
@@ -1295,14 +1312,14 @@ const FrameTimeline: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelec
   const first = timelineFrames[0]?.timestamp ?? 0;
   const last = timelineFrames[timelineFrames.length - 1]?.timestamp ?? first;
   return (
-    <div className="border-t border-slate-800 px-4 py-3">
-      <div className="mb-2 flex items-center justify-between text-xs uppercase tracking-[0.16em] text-slate-400">
+    <div className="border-t border-segula-line px-4 py-3">
+      <div className="mb-2 flex items-center justify-between text-xs uppercase tracking-[0.12em] text-segula-steel">
         <span>Frame Timeline</span>
         <span>Oldest to newest / span {timelineFrames.length > 1 ? `${((last - first) * 1000).toFixed(1)} ms` : '0.0 ms'}</span>
       </div>
-      <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">
+      <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-segula-steel">
         <span>Old</span>
-        <div className="relative h-14 flex-1 overflow-x-auto rounded-md bg-slate-900/80 p-2">
+        <div className="relative h-14 flex-1 overflow-x-auto rounded bg-segula-graphite/80 p-2">
           <div className="flex h-full min-w-full items-end gap-1">
             {timelineFrames.map((frame, index) => (
               <button
@@ -1322,13 +1339,13 @@ const FrameTimeline: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelec
 });
 
 const DecodedFrames: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelect: (frame: CANFrame) => void }> = React.memo(({ frames, selected, onSelect }) => (
-  <section className="rounded-lg border border-slate-700/80 bg-slate-950/80 shadow-instrument">
-    <div className="border-b border-slate-800 px-4 py-3">
-      <h2 className="text-sm font-bold uppercase tracking-[0.18em]">Decoded Frames</h2>
+  <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 shadow-panel">
+    <div className="border-b border-segula-line px-4 py-3">
+      <h2 className="text-sm font-bold uppercase tracking-[0.14em]">Decoded Frames</h2>
     </div>
     <div className="max-h-[500px] overflow-auto">
       <table className="w-full min-w-[720px] text-left text-xs">
-        <thead className="sticky top-0 bg-slate-950 text-[11px] uppercase tracking-[0.14em] text-slate-500">
+        <thead className="sticky top-0 bg-segula-navyDark text-[11px] uppercase tracking-[0.12em] text-segula-steel">
           <tr>
             <th className="px-3 py-2">Timestamp</th>
             <th className="px-3 py-2">Frame ID</th>
@@ -1345,16 +1362,16 @@ const DecodedFrames: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelec
               <tr
                 key={`${frame.timestamp}-${frame.can_id}-${index}`}
                 onClick={() => onSelect(frame)}
-                className={`cursor-pointer border-t border-slate-900 hover:bg-slate-800/70 ${
-                  sameAnalyzerFrame(selected, frame) ? 'bg-cyan-950/40' : ''
+                className={`cursor-pointer border-t border-[#173342] hover:bg-segula-blue/15 ${
+                  sameAnalyzerFrame(selected, frame) ? 'bg-segula-blueLight/15' : ''
                 }`}
               >
-                <td className="px-3 py-2 text-slate-400">{new Date(frame.timestamp * 1000).toLocaleTimeString()}</td>
+                <td className="px-3 py-2 text-segula-steel">{new Date(frame.timestamp * 1000).toLocaleTimeString()}</td>
                 <td className="px-3 py-2" style={{ color: frameColor(frame.can_id) }}>{formatHex(frame.can_id)}</td>
-                <td className="px-3 py-2 text-slate-300">{frame.dlc}</td>
-                <td className="px-3 py-2 text-slate-300">{frame.data}</td>
-                <td className="px-3 py-2 text-slate-400">{signals.temperature.toFixed(1)}C / delta {signals.cellDelta.toFixed(1)}C / rate {signals.tempRate.toFixed(1)}C/min</td>
-                <td className={`px-3 py-2 ${signals.severity === 'fault' ? 'text-fuchsia-300' : signals.severity === 'critical' ? 'text-rose-300' : signals.severity === 'warning' ? 'text-amber-300' : 'text-emerald-300'}`}>
+                <td className="px-3 py-2 text-segula-muted">{frame.dlc}</td>
+                <td className="px-3 py-2 text-segula-muted">{frame.data}</td>
+                <td className="px-3 py-2 text-segula-steel">{signals.temperature.toFixed(1)}C / delta {signals.cellDelta.toFixed(1)}C / rate {signals.tempRate.toFixed(1)}C/min</td>
+                <td className={`px-3 py-2 ${signals.severity === 'fault' ? 'text-segula-fault' : signals.severity === 'critical' ? 'text-segula-red' : signals.severity === 'warning' ? 'text-segula-amber' : 'text-segula-green'}`}>
                   {signals.healthStatus.toUpperCase()}
                 </td>
               </tr>
@@ -1371,10 +1388,10 @@ const FrameDetails: React.FC<{ frame?: CANFrame; latency: string; warning: numbe
   const signals = getFrameSignals(frame, warning, critical);
   const analyzerFrame = buildAnalyzerFrame(frame);
   return (
-    <section className="rounded-lg border border-slate-700/80 bg-slate-950/80 p-4 shadow-instrument">
+    <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 p-4 shadow-panel">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-bold uppercase tracking-[0.18em]">Frame Details</h2>
-        <span className="font-mono text-xs text-cyan-300">{formatHex(frame.can_id)}</span>
+        <h2 className="text-sm font-bold uppercase tracking-[0.14em]">Frame Details</h2>
+        <span className="font-mono text-xs text-segula-blueLight">{formatHex(frame.can_id)}</span>
       </div>
       <div className="grid grid-cols-2 gap-2 font-mono text-xs lg:grid-cols-5 xl:grid-cols-2">
         {[
@@ -1389,19 +1406,19 @@ const FrameDetails: React.FC<{ frame?: CANFrame; latency: string; warning: numbe
           ['Latency', latency],
           ['Reception', new Date(frame.timestamp * 1000).toLocaleTimeString()],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-md border border-slate-800 bg-slate-900/70 p-2">
-            <div className="text-[10px] uppercase tracking-[0.14em] text-slate-500">{label}</div>
-            <div className="mt-1 text-slate-100">{value}</div>
+          <div key={label} className="rounded border border-segula-line bg-segula-graphite/70 p-2">
+            <div className="text-[10px] uppercase tracking-[0.12em] text-segula-steel">{label}</div>
+            <div className="mt-1 text-segula-white">{value}</div>
           </div>
         ))}
       </div>
-      <div className="mt-3 rounded-md border border-slate-800 bg-slate-900/70 p-3">
-        <div className="mb-2 text-[10px] uppercase tracking-[0.14em] text-slate-500">Protocol Map</div>
-        <div className="grid gap-1 font-mono text-[11px] text-slate-300 sm:grid-cols-2">
+      <div className="mt-3 rounded border border-segula-line bg-segula-graphite/70 p-3">
+        <div className="mb-2 text-[10px] uppercase tracking-[0.12em] text-segula-steel">Protocol Map</div>
+        <div className="grid gap-1 font-mono text-[11px] text-segula-muted sm:grid-cols-2">
           {analyzerFrame.fields.map((field) => (
             <div key={`${field.label}-${field.from}`} className="flex items-center justify-between gap-2">
               <span className="truncate" style={{ color: field.color }}>{field.label}</span>
-              <span className="text-slate-500">b{field.from}-{field.to - 1} / {field.to - field.from}b</span>
+              <span className="text-segula-steel">b{field.from}-{field.to - 1} / {field.to - field.from}b</span>
             </div>
           ))}
         </div>
@@ -1436,19 +1453,19 @@ const CommandPanel: React.FC<{
   activeCritical,
 }) => {
   const commands = [
-    ['Reset', 'CMD_Reset 0x101', 'bg-sky-600 hover:bg-sky-500', () => commandsApi.reset()],
-    ['Inject Fault', 'CMD_FaultInject 0x102', 'bg-rose-600 hover:bg-rose-500', () => commandsApi.injectFault()],
-    ['Enable TX', 'CMD_TxControl 0x103 enable=1', 'bg-emerald-600 hover:bg-emerald-500', () => commandsApi.txControl(true), () => setTxEnabled(true)],
-    ['Disable TX', 'CMD_TxControl 0x103 enable=0', 'bg-amber-600 hover:bg-amber-500', () => commandsApi.txControl(false), () => setTxEnabled(false)],
-    ['Acknowledge Fault', 'CMD_AcknowledgeFault 0x108', 'bg-cyan-600 hover:bg-cyan-500', () => commandsApi.acknowledgeFault()],
-    ['Sleep Mode', 'CMD_Sleep 0x107', 'bg-violet-600 hover:bg-violet-500', () => commandsApi.sleep()],
+    ['Reset', 'CMD_Reset 0x101', 'border-segula-blue bg-segula-navy hover:bg-segula-blue', () => commandsApi.reset()],
+    ['Inject Fault', 'CMD_FaultInject 0x102', 'border-segula-red bg-segula-red/75 hover:bg-segula-red', () => commandsApi.injectFault()],
+    ['Enable TX', 'CMD_TxControl 0x103 enable=1', 'border-segula-green bg-segula-green/75 hover:bg-segula-green', () => commandsApi.txControl(true), () => setTxEnabled(true)],
+    ['Disable TX', 'CMD_TxControl 0x103 enable=0', 'border-segula-amber bg-segula-amber/75 hover:bg-segula-amber', () => commandsApi.txControl(false), () => setTxEnabled(false)],
+    ['Acknowledge Fault', 'CMD_AcknowledgeFault 0x108', 'border-segula-blue bg-segula-navy hover:bg-segula-blue', () => commandsApi.acknowledgeFault()],
+    ['Sleep Mode', 'CMD_Sleep 0x107', 'border-segula-line bg-segula-graphite hover:bg-segula-graphite2', () => commandsApi.sleep()],
   ] as const;
 
   return (
-    <section className="rounded-lg border border-slate-700/80 bg-slate-950/80 p-3 shadow-instrument">
+    <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 p-3 shadow-panel">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-bold uppercase tracking-[0.18em]">Command Control</h2>
-        <span className={`rounded-full px-2 py-1 font-mono text-xs ${txEnabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'}`}>
+        <h2 className="text-sm font-bold uppercase tracking-[0.14em]">Command Control</h2>
+        <span className={`rounded border px-2 py-1 font-mono text-xs ${txEnabled ? 'border-segula-green/50 bg-segula-green/15 text-segula-green' : 'border-segula-amber/50 bg-segula-amber/15 text-segula-amber'}`}>
           TX {txEnabled ? 'ENABLED' : 'DISABLED'}
         </span>
       </div>
@@ -1456,7 +1473,7 @@ const CommandPanel: React.FC<{
         {commands.map(([label, detail, className, handler, optimistic]) => (
           <button
             key={label}
-            className={`rounded-md px-3 py-2 text-left text-xs font-bold text-white shadow-lg transition ${className}`}
+            className={`rounded border px-3 py-2 text-left text-xs font-bold text-white shadow-panel transition ${className}`}
             onClick={() => runCommand(label, detail, handler, optimistic)}
           >
             <span className="block">{label}</span>
@@ -1464,20 +1481,20 @@ const CommandPanel: React.FC<{
           </button>
         ))}
       </div>
-      <div className="mt-3 grid gap-2 rounded-md border border-slate-800 bg-slate-900/70 p-2 md:grid-cols-[1fr_1fr_auto]">
-        <label className="text-xs text-slate-400">
+      <div className="mt-3 grid gap-2 rounded border border-segula-line bg-segula-graphite/70 p-2 md:grid-cols-[1fr_1fr_auto]">
+        <label className="text-xs text-segula-steel">
           Warning threshold
-          <input className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-slate-100 outline-none focus:border-cyan-400" type="number" value={draftWarning} onChange={(event) => setDraftWarning(event.target.value)} />
+          <input className="mt-1 w-full rounded border border-segula-line bg-segula-navyDark px-3 py-1.5 font-mono text-segula-white outline-none focus:border-segula-blueLight" type="number" value={draftWarning} onChange={(event) => setDraftWarning(event.target.value)} />
         </label>
-        <label className="text-xs text-slate-400">
+        <label className="text-xs text-segula-steel">
           Critical threshold
-          <input className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-slate-100 outline-none focus:border-cyan-400" type="number" value={draftCritical} onChange={(event) => setDraftCritical(event.target.value)} />
+          <input className="mt-1 w-full rounded border border-segula-line bg-segula-navyDark px-3 py-1.5 font-mono text-segula-white outline-none focus:border-segula-blueLight" type="number" value={draftCritical} onChange={(event) => setDraftCritical(event.target.value)} />
         </label>
-        <button className="self-end rounded-md bg-cyan-600 px-4 py-2 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-700" disabled={!commandValid} onClick={applyThresholds}>
+        <button className="self-end rounded border border-segula-blue bg-segula-navy px-4 py-2 text-sm font-bold text-white transition hover:bg-segula-blue disabled:cursor-not-allowed disabled:border-segula-line disabled:bg-segula-graphite2 disabled:text-segula-steel" disabled={!commandValid} onClick={applyThresholds}>
           Apply
         </button>
       </div>
-      <div className={commandValid ? 'mt-2 font-mono text-xs text-slate-400' : 'mt-2 font-mono text-xs text-rose-300'}>
+      <div className={commandValid ? 'mt-2 font-mono text-xs text-segula-steel' : 'mt-2 font-mono text-xs text-segula-red'}>
         Active {activeWarning}C / {activeCritical}C. Warning must be lower than critical.
       </div>
     </section>

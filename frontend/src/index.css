@@ -7,8 +7,8 @@ body {
   font-family: Inter, Segoe UI, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background: #0f172a;
-  color: #e5eefb;
+  background: #06141c;
+  color: #f7fafc;
 }
 
 code {
@@ -44,15 +44,15 @@ code {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: #06141c;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border: 2px solid #0b1120;
-  border-radius: 999px;
+  background: #244657;
+  border: 2px solid #06141c;
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #2f7ca6;
 }

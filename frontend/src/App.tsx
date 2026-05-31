@@ -92,93 +92,99 @@ const App: React.FC = () => {
   useEffect(() => {
     const initializeApp = async () => {
       try {
-        // Check backend health first
-        console.log('Checking backend health...');
-        try {
-          await systemApi.health();
-          console.log('✓ Backend is healthy');
-        } catch (healthError) {
-          console.warn('Backend health check failed:', healthError);
-        }
+        wsClient.on('temperature_update', (data) => {
+          const temperature = Math.round(Number(data.temperature ?? 0) * 10) / 10;
+          const point = {
+            timestamp: normalizeTimestamp(data.timestamp),
+            temperature,
+            health_status: normalizeHealth(data.health_status, temperature),
+            temp_rate: Math.round(Number(data.temp_rate ?? 0) * 10) / 10,
+            cell_delta: Math.round(Number(data.cell_delta ?? 0) * 10) / 10,
+            sensor_status: normalizeSensor(data.sensor_status),
+          };
+          lastTelemetryPushAt.current = Date.now();
+          updateTelemetry(point);
+        });
 
-        // Fetch initial data
-        console.log('Fetching initial data...');
-        const [telemetry, frames, events] = await Promise.all([
-          telemetryApi.getHistory(24, 100).catch(() => []),
-          framesApi.getRecent(50).catch(() => []),
-          eventsApi.getRecent(7, 50).catch(() => []),
-        ]);
+        wsClient.on('telemetry_history_recovered', (data) => {
+          if (Array.isArray(data)) {
+            data.forEach((point) => appendTelemetry(point));
+          }
+        });
 
-        setTelemetryHistory(telemetry);
-        setRecentFrames(frames.map(normalizeFrame));
-        setRecentEvents(events);
-
-        // Set latest telemetry as current
-        if (telemetry.length > 0) {
-          setCurrentTelemetry(telemetry[0]);
-        }
-
-        // Connect to WebSocket
-        console.log('Connecting to WebSocket...');
-        try {
-          await wsClient.connect();
-          setWsConnected(true);
-          setConnected(true);
-
-          // Setup WebSocket listeners
-          wsClient.on('temperature_update', (data) => {
-            const temperature = Math.round(Number(data.temperature ?? 0) * 10) / 10;
+        wsClient.on('frame_received', (data) => {
+          const frame = normalizeFrame(data);
+          addFrame(frame);
+          if (frame.can_id === 0x100 && Date.now() - lastTelemetryPushAt.current > 900) {
             const point = {
-              timestamp: normalizeTimestamp(data.timestamp),
-              temperature,
-              health_status: normalizeHealth(data.health_status, temperature),
-              temp_rate: Math.round(Number(data.temp_rate ?? 0) * 10) / 10,
-              cell_delta: Math.round(Number(data.cell_delta ?? 0) * 10) / 10,
-              sensor_status: normalizeSensor(data.sensor_status),
+              timestamp: frame.timestamp,
+              temperature: Math.round(Number(frame.decoded_signals.temperature ?? 0) * 10) / 10,
+              health_status: frame.decoded_signals.health_status,
+              temp_rate: Math.round(Number(frame.decoded_signals.temp_rate ?? 0) * 10) / 10,
+              cell_delta: Math.round(Number(frame.decoded_signals.cell_delta ?? 0) * 10) / 10,
+              sensor_status: frame.decoded_signals.sensor_status,
             };
-            lastTelemetryPushAt.current = Date.now();
             updateTelemetry(point);
-          });
+          }
+        });
 
-          wsClient.on('telemetry_history_recovered', (data) => {
-            if (Array.isArray(data)) {
-              data.forEach((point) => appendTelemetry(point));
-            }
+        wsClient.on('system_alert', (data) => {
+          addEvent({
+            timestamp: Date.now() / 1000,
+            event_type: data.event_type || 'alert',
+            severity: data.severity || 'warning',
+            message: data.message,
           });
+        });
 
-          wsClient.on('frame_received', (data) => {
-            const frame = normalizeFrame(data);
-            addFrame(frame);
-            if (frame.can_id === 0x100 && Date.now() - lastTelemetryPushAt.current > 900) {
-              const point = {
-                timestamp: frame.timestamp,
-                temperature: Math.round(Number(frame.decoded_signals.temperature ?? 0) * 10) / 10,
-                health_status: frame.decoded_signals.health_status,
-                temp_rate: Math.round(Number(frame.decoded_signals.temp_rate ?? 0) * 10) / 10,
-                cell_delta: Math.round(Number(frame.decoded_signals.cell_delta ?? 0) * 10) / 10,
-                sensor_status: frame.decoded_signals.sensor_status,
-              };
-              updateTelemetry(point);
-            }
-          });
+        wsClient.on('connection_status', (data) => {
+          setConnected(data.connected);
+        });
 
-          wsClient.on('system_alert', (data) => {
-            addEvent({
-              timestamp: Date.now() / 1000,
-              event_type: data.event_type || 'alert',
-              severity: data.severity || 'warning',
-              message: data.message,
-            });
-          });
+        const liveConnection = (async () => {
+          console.log('Connecting to WebSocket...');
+          try {
+            await wsClient.connect();
+            setWsConnected(true);
+            setConnected(true);
+          } catch (wsError) {
+            console.warn('WebSocket connection failed, using REST API only:', wsError);
+            setWsConnected(false);
+            setConnected(true);
+          }
+        })();
 
-          wsClient.on('connection_status', (data) => {
-            setConnected(data.connected);
-          });
-        } catch (wsError) {
-          console.warn('WebSocket connection failed, using REST API only:', wsError);
-          setWsConnected(false);
-          setConnected(true); // REST API still works
-        }
+        const initialData = (async () => {
+          console.log('Checking backend health...');
+          try {
+            await systemApi.health();
+            console.log('Backend is healthy');
+          } catch (healthError) {
+            console.warn('Backend health check failed:', healthError);
+          }
+
+          console.log('Fetching initial data...');
+          const [telemetry, frames, events] = await Promise.all([
+            telemetryApi.getHistory(24, 100).catch(() => []),
+            framesApi.getRecent(50).catch(() => []),
+            eventsApi.getRecent(7, 50).catch(() => []),
+          ]);
+
+          const liveState = useBMSStore.getState();
+          if (liveState.telemetryHistory.length === 0) {
+            setTelemetryHistory(telemetry);
+          }
+          if (liveState.recentFrames.length === 0) {
+            setRecentFrames(frames.map(normalizeFrame));
+          }
+          setRecentEvents(events);
+
+          if (telemetry.length > 0 && !liveState.currentTelemetry) {
+            setCurrentTelemetry(telemetry[0]);
+          }
+        })();
+
+        await Promise.all([liveConnection, initialData]);
       } catch (error) {
         console.error('Error initializing app:', error);
         setConnected(false);

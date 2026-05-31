@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import { Telemetry, CANFrame, SystemEvent } from '../services/api';
 
-const FRAME_THROTTLE_MS = 100;
+const FRAME_THROTTLE_MS = 16;
 const MAX_FRAME_BUFFER = 1000;
 let pendingFrames: CANFrame[] = [];
 let frameFlushTimer: ReturnType<typeof setTimeout> | null = null;
