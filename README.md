@@ -183,6 +183,38 @@ CAN analyzer controls:
 - `Clear`: remove timing markers.
 - `Reset`: return to live follow view.
 
+## Dashboard Screenshots
+
+### Live Telemetry
+
+The telemetry view shows the current temperature, health state, temperature rate, and live trend with warning and critical thresholds.
+
+![Live telemetry dashboard](docs/images/telemetry.png)
+
+### Command Control
+
+The command panel sends CAN-FD control frames from the Raspberry Pi to the STM32 node.
+
+![Command control panel](docs/images/commands-dashboard.png)
+
+### CAN-FD Telemetry Frame
+
+The analyzer expands a received telemetry frame and highlights CAN-FD protocol fields such as the control field, data phase, CRC, ACK, and EOF.
+
+![Received CAN-FD frame](docs/images/received-frame.png)
+
+### Command Transmission
+
+The two-channel analyzer separates periodic telemetry frames on `STM32 -> RPi` from command frames on `RPi -> STM32`.
+
+![Command sending in analyzer](docs/images/command-sending.png)
+
+### Communication Interruption
+
+The interruption test shows CAN-FD traffic before disconnection, the interruption interval, and recovery when communication resumes.
+
+![CAN-FD communication interruption](docs/images/tx-interruption.png)
+
 ## Command Frames
 
 The dashboard can send these CAN-FD command frames through the Raspberry Pi:
@@ -295,4 +327,3 @@ When moving this version to the Raspberry Pi, update at least:
 - `README.md`
 
 Then install dependencies, rebuild the frontend, restart `can0`, and restart the backend.
-

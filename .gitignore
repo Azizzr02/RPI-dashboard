@@ -4,6 +4,9 @@
 !backend/**
 !frontend/
 !frontend/**
+!docs/
+!docs/images/
+!docs/images/**
 !README.md
 !BMS_CANFD.dbc
 !.gitignore
