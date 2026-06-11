@@ -10,6 +10,8 @@ import time
 from typing import List, Set
 from queue import Queue
 
+from backend.core import bms_config
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -174,17 +176,21 @@ async def broadcast_telemetry_update(temperature: float, health_status: str,
 
 
 async def broadcast_frame_received(can_id: int, dlc: int, data: str, decoded: dict = None,
-                                   timestamp: float = None, is_fd: bool = False, direction: str = "rx"):
+                                   timestamp: float = None, is_fd: bool = None, direction: str = "rx"):
     """Broadcast CAN frame to all connected clients."""
+    frame_timestamp = timestamp or time.time()
+    received_at = time.time()
     message = {
         "type": "frame_received",
         "data": {
-            "timestamp": timestamp or time.time(),
-            "received_at": time.time(),
+            "uid": f"{direction}-{frame_timestamp:.6f}-{can_id}-{dlc}-{data}",
+            "timestamp": frame_timestamp,
+            "received_at": received_at,
+            "latency_ms": max(0.0, (received_at - frame_timestamp) * 1000),
             "can_id": can_id,
             "dlc": dlc,
             "data": data,
-            "is_fd": is_fd,
+            "is_fd": bms_config.CAN_FD if is_fd is None else is_fd,
             "direction": direction,
             "decoded_signals": decoded or {}
         }
@@ -241,13 +247,38 @@ async def stream_real_can_frames():
     receiver = FrameReceiver(queue)
     decoder = FrameDecoder()
     db = BMSDatabase()
+    db_queue = asyncio.Queue(maxsize=5000)
+    db_task = None
     websocket_manager.receiver = receiver
+
+    async def write_database_records():
+        while True:
+            item = await db_queue.get()
+            try:
+                if item is None:
+                    return
+                can_id, dlc, data_bytes, is_fd_value, decoded_signals, telemetry_values = item
+                await asyncio.to_thread(
+                    db.log_can_frame,
+                    can_id=can_id,
+                    dlc=dlc,
+                    data=data_bytes,
+                    is_fd=is_fd_value,
+                    decoded_signals=decoded_signals,
+                )
+                if telemetry_values is not None:
+                    await asyncio.to_thread(db.log_telemetry, *telemetry_values)
+            except Exception as exc:
+                logger.error(f"Database writer failed: {exc}", exc_info=True)
+            finally:
+                db_queue.task_done()
 
     try:
         print("[STREAM] Attempting to start CAN receiver...")
         receiver.start()
+        db_task = asyncio.create_task(write_database_records())
         print("[STREAM] ✓ CAN receiver started successfully")
-        await broadcast_connection_status(True, "can0")
+        await broadcast_connection_status(True, bms_config.CAN_INTERFACE)
         logger.info("Real CAN receiver started for WebSocket/API streaming")
 
         while True:
@@ -255,23 +286,16 @@ async def stream_real_can_frames():
             timestamp = getattr(msg, "timestamp", None) or time.time()
             payload_hex = bytes(msg.data).hex(" ").upper()
             decoded = decoder.decode(msg) or {}
+            is_fd = getattr(msg, "is_fd", bms_config.CAN_FD)
 
-            db.log_can_frame(
-                can_id=msg.arbitration_id,
-                dlc=msg.dlc,
-                data=bytes(msg.data),
-                is_fd=getattr(msg, "is_fd", False),
-                decoded_signals=decoded
-            )
-
+            telemetry = None
             temperature = _pick(decoded, "temperature", "Temperature", "temp", "Temp")
             if temperature is not None:
                 health_status = str(_pick(decoded, "health_status", "Health_Status", "HealthStatus", "health", default="Normal"))
                 temp_rate = float(_pick(decoded, "temp_rate", "Temp_Rate", "TempRate", "temperature_rate", default=0) or 0)
                 cell_delta = float(_pick(decoded, "cell_delta", "Cell_Delta", "CellDelta", "cell_imbalance", default=0) or 0)
                 sensor_status = str(_pick(decoded, "sensor_status", "Sensor_Status", "SensorStatus", default="OK"))
-                db.log_telemetry(float(temperature), health_status, temp_rate, cell_delta, sensor_status)
-                await broadcast_telemetry_update(float(temperature), health_status, temp_rate, cell_delta, sensor_status)
+                telemetry = (float(temperature), health_status, temp_rate, cell_delta, sensor_status)
 
             await broadcast_frame_received(
                 can_id=msg.arbitration_id,
@@ -279,19 +303,42 @@ async def stream_real_can_frames():
                 data=payload_hex,
                 decoded=decoded,
                 timestamp=timestamp,
-                is_fd=getattr(msg, "is_fd", False)
+                is_fd=is_fd
             )
+            if telemetry is not None:
+                await broadcast_telemetry_update(*telemetry)
+
+            try:
+                db_queue.put_nowait((
+                    msg.arbitration_id,
+                    msg.dlc,
+                    bytes(msg.data),
+                    is_fd,
+                    decoded,
+                    telemetry,
+                ))
+            except asyncio.QueueFull:
+                logger.warning("Database writer queue full; dropped CAN frame log record")
 
     except asyncio.CancelledError:
         logger.info("CAN streaming task cancelled")
         raise
     except Exception as e:
         logger.error(f"Real CAN streaming failed: {e}", exc_info=True)
-        await broadcast_connection_status(False, "can0")
+        await broadcast_connection_status(False, bms_config.CAN_INTERFACE)
     finally:
         try:
             receiver.stop()
         finally:
+            if db_task is not None:
+                try:
+                    db_queue.put_nowait(None)
+                    await asyncio.wait_for(db_task, timeout=2.0)
+                except (asyncio.QueueFull, asyncio.TimeoutError):
+                    db_task.cancel()
+                except asyncio.CancelledError:
+                    db_task.cancel()
+                    raise
             db.close()
 
 

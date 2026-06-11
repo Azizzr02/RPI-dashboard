@@ -19,13 +19,14 @@ def _payload_hex(data: List[int]) -> str:
 async def _broadcast_command_frame(can_id: int, data: List[int], command: str):
     """Mirror locally transmitted command frames to the dashboard TX channel."""
     try:
+        from backend.core import bms_config
         from backend.api.websocket import broadcast_frame_received
         await broadcast_frame_received(
             can_id=can_id,
             dlc=len(data),
             data=_payload_hex(data),
             decoded={"direction": "tx", "command": command, "crc": "OK"},
-            is_fd=False,
+            is_fd=bms_config.CAN_FD,
             direction="tx",
         )
     except Exception as ws_error:
@@ -454,6 +455,11 @@ async def get_system_config():
         return {
             "can_interface": bms_config.CAN_INTERFACE,
             "can_bustype": bms_config.CAN_BUSTYPE,
+            "can_bitrate": bms_config.CAN_BITRATE,
+            "can_dbitrate": bms_config.CAN_DBITRATE,
+            "can_sample_point": bms_config.CAN_SAMPLE_POINT,
+            "can_dsample_point": bms_config.CAN_DSAMPLE_POINT,
+            "can_fd": bms_config.CAN_FD,
             "telemetry_id": hex(bms_config.BMS_TELEMETRY_ID),
             "command_ids": {
                 "reset": hex(bms_config.CMD_RESET_ID),

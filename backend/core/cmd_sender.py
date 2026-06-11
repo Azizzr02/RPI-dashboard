@@ -8,13 +8,16 @@ class CmdSender:
     def __init__(self, channel=bms_config.CAN_INTERFACE, bustype=bms_config.CAN_BUSTYPE):
         """Initialize the command sender with a CAN bus connection."""
         try:
-            # Open CAN interface for sending classical CAN commands
-            print(f"[CMDSENDER] Opening {channel} at {bms_config.CAN_BITRATE} bps...")
-            self.bus = can.interface.Bus(channel=channel, 
+            print(
+                f"[CMDSENDER] Opening {channel} at "
+                f"{bms_config.CAN_BITRATE}/{bms_config.CAN_DBITRATE} bps..."
+            )
+            self.bus = can.interface.Bus(channel=channel,
                                         interface=bustype,
                                         bitrate=bms_config.CAN_BITRATE,
-                                        is_fd=bms_config.CAN_FD)
-            print(f"[CMDSENDER] ✓ Bus initialized (classical CAN, {bms_config.CAN_BITRATE} bps)")
+                                        fd=bms_config.CAN_FD)
+            mode = "CAN-FD" if bms_config.CAN_FD else "classical CAN"
+            print(f"[CMDSENDER] Bus initialized ({mode}, {bms_config.CAN_BITRATE}/{bms_config.CAN_DBITRATE} bps)")
                 
         except Exception as e:
             print(f"[CMDSENDER] ERROR: Failed to initialize bus: {e}")

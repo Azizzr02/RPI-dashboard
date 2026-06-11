@@ -23,13 +23,20 @@ class FrameReceiver:
     def start(self):
         # Create the CAN bus interface
         try:
-            # Open CAN interface (can0) for classical CAN
-            print(f"[RECEIVER] Opening {bms_config.CAN_INTERFACE} at {bms_config.CAN_BITRATE} bps...")
+            print(
+                f"[RECEIVER] Opening {bms_config.CAN_INTERFACE} at "
+                f"{bms_config.CAN_BITRATE}/{bms_config.CAN_DBITRATE} bps "
+                f"(SP {bms_config.CAN_SAMPLE_POINT:.3%}/{bms_config.CAN_DSAMPLE_POINT:.3%})..."
+            )
             self.bus = can.interface.Bus(channel=bms_config.CAN_INTERFACE,
                                          interface=bms_config.CAN_BUSTYPE,
                                          bitrate=bms_config.CAN_BITRATE,
-                                         is_fd=bms_config.CAN_FD)
-            print(f"[RECEIVER] ✓ Bus initialized (classical CAN, {bms_config.CAN_BITRATE} bps)")
+                                         fd=bms_config.CAN_FD)
+            mode = "CAN-FD" if bms_config.CAN_FD else "classical CAN"
+            print(
+                f"[RECEIVER] Bus initialized ({mode}, "
+                f"{bms_config.CAN_BITRATE}/{bms_config.CAN_DBITRATE} bps)"
+            )
                 
         except Exception as e:
             print(f"[RECEIVER] ERROR: Failed to initialize bus: {e}")
@@ -56,8 +63,6 @@ class FrameReceiver:
                 assert self.bus is not None, "bus not initialised"
                 msg = self.bus.recv(0.01)                   # timeout 10 ms
                 if msg is not None:
-                    # DEBUG: Accept all frames, check extended_id flag
-                    print(f"[RX] ID=0x{msg.arbitration_id:03X} DLC={msg.dlc} FD={msg.is_fd} EXT={msg.is_extended_id} DATA={msg.data.hex()}")
                     self.queue.put(msg)
             except Exception as e:
                 print(f"[RECEIVER] Error: {type(e).__name__}: {e}")

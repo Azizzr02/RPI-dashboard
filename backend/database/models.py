@@ -114,7 +114,7 @@ class BMSDatabase:
         """, (datetime.now().timestamp(), temperature, health_status, temp_rate, cell_delta, sensor_status))
         conn.commit()
 
-    def log_can_frame(self, can_id: int, dlc: int, data: bytes, is_fd: bool = False,
+    def log_can_frame(self, can_id: int, dlc: int, data: bytes, is_fd: bool = True,
                      decoded_signals: Optional[Dict[str, Any]] = None):
         """Log raw CAN frame and decoded signals."""
         conn = self._get_connection()

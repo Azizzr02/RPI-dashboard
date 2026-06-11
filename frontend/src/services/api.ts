@@ -30,8 +30,11 @@ export interface Telemetry {
 
 export interface CANFrame {
   id?: number;
+  uid?: string;
   timestamp: number;
   received_at?: number;
+  client_received_at?: number;
+  latency_ms?: number;
   can_id: number;
   dlc: number;
   data: string;
@@ -327,6 +330,16 @@ export class BMSWebSocket {
     return new Promise((resolve, reject) => {
       try {
         this.manualDisconnect = false;
+        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+          resolve();
+          return;
+        }
+        if (this.ws && this.ws.readyState === WebSocket.CONNECTING) {
+          const socket = this.ws;
+          socket.addEventListener('open', () => resolve(), { once: true });
+          socket.addEventListener('error', () => reject(new Error(`WebSocket error: ${this.url}`)), { once: true });
+          return;
+        }
         const wasReconnect = this.reconnectAttempts > 0;
         this.ws = new WebSocket(this.url);
 

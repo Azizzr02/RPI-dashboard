@@ -4,6 +4,8 @@
 !backend/**
 !frontend/
 !frontend/**
+!README.md
+!BMS_CANFD.dbc
 !.gitignore
 
 # Common artifacts inside allowed folders

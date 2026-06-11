@@ -138,6 +138,7 @@ const getTelemetrySignals = (telemetry: Telemetry | null, warning: number, criti
 };
 
 const frameSignature = (frame: CANFrame) => {
+  if (frame.uid) return frame.uid;
   const signals = frame.decoded_signals || {};
   return [
     frame.direction || signals.direction || 'rx',
@@ -156,18 +157,27 @@ const dedupeConsecutiveFrames = (frames: CANFrame[]) => frames.filter((frame, in
 });
 
 const formatLatency = (frameOrTimestamp: CANFrame | number) => {
+  if (typeof frameOrTimestamp !== 'number' && Number.isFinite(frameOrTimestamp.latency_ms)) {
+    return `${Math.max(0, frameOrTimestamp.latency_ms ?? 0).toFixed(1)} ms`;
+  }
   const timestamp = typeof frameOrTimestamp === 'number'
     ? frameOrTimestamp
-    : frameOrTimestamp.received_at ?? frameOrTimestamp.timestamp;
-  const latencyMs = Math.max(0, (Date.now() / 1000 - normalizeTimestamp(timestamp)) * 1000);
+    : frameOrTimestamp.received_at ?? frameOrTimestamp.client_received_at ?? frameOrTimestamp.timestamp;
+  const reference = typeof frameOrTimestamp === 'number' ? timestamp : frameOrTimestamp.timestamp;
+  const latencyMs = Math.max(0, (normalizeTimestamp(timestamp) - normalizeTimestamp(reference)) * 1000);
   if (latencyMs >= 10_000) return `${(latencyMs / 1000).toFixed(1)} s`;
   return `${latencyMs.toFixed(1)} ms`;
 };
 
 const normalizeFrame = (frame: CANFrame, index: number): CANFrame => ({
   ...frame,
+  uid: frame.uid || `${frame.direction || frame.decoded_signals?.direction || 'rx'}-${normalizeTimestamp(frame.timestamp).toFixed(6)}-${frame.can_id}-${frame.dlc}-${frame.data}-${index}`,
   timestamp: normalizeTimestamp(frame.timestamp),
-  received_at: normalizeTimestamp(frame.received_at ?? Date.now() / 1000),
+  received_at: normalizeTimestamp(frame.received_at ?? frame.timestamp),
+  client_received_at: normalizeTimestamp(frame.client_received_at ?? frame.received_at ?? frame.timestamp),
+  latency_ms: Number.isFinite(frame.latency_ms)
+    ? Math.max(0, frame.latency_ms ?? 0)
+    : Math.max(0, (normalizeTimestamp(frame.received_at ?? frame.timestamp) - normalizeTimestamp(frame.timestamp)) * 1000),
   can_id: frame.can_id,
   dlc: frame.dlc,
   data: frame.data,
@@ -204,13 +214,15 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
 
   const frames = useMemo(() => dedupeConsecutiveFrames(recentFrames.map(normalizeFrame)).slice(0, 1000), [recentFrames]);
   const decodedFrames = useMemo(() => frames.slice(0, 40), [frames]);
+  const latestTelemetryFrame = useMemo(() => frames.find(isRxTelemetryFrame), [frames]);
   const selectedInFrames = selectedFrame
     ? frames.find((item) => sameAnalyzerFrame(item, selectedFrame))
     : undefined;
-  const selected = selectedInFrames || selectedFrame || frames[0];
+  const selected = selectedInFrames || latestTelemetryFrame || selectedFrame || frames[0];
   const latestFrame = frames[0];
+  const latestRxFrame = latestTelemetryFrame || latestFrame;
   const fps = Math.min(99, Math.max(0, frames.length));
-  const latencyText = latestFrame ? formatLatency(latestFrame) : '0.0 ms';
+  const latencyText = latestRxFrame ? formatLatency(latestRxFrame) : '0.0 ms';
   const errorCount = frames.filter((frame) => getFrameSignals(frame, warningThreshold, criticalThreshold).crc.toUpperCase() === 'WARN').length;
   const commandValid = Number(draftWarning) > -40 && Number(draftWarning) < Number(draftCritical);
 
@@ -237,12 +249,14 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
       })() :
       canId === 0x108 ? [0] :
       [];
+    const timestamp = Date.now() / 1000;
     return {
-      timestamp: Date.now() / 1000,
+      uid: `local-tx-${timestamp.toFixed(6)}-${canId}`,
+      timestamp,
       can_id: canId,
       dlc: bytes.length,
       data: bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, '0')).join(' '),
-      is_fd: false,
+      is_fd: true,
       direction: 'tx',
       decoded_signals: { direction: 'tx', command: detail, crc: 'OK' },
     };
@@ -353,9 +367,9 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
             </button>
           </div>
           <div className="grid gap-3">
-            <FrameDetails frame={latestFrame} latency={latencyText} warning={warningThreshold} critical={criticalThreshold} />
+            <FrameDetails frame={latestRxFrame} latency={latencyText} warning={warningThreshold} critical={criticalThreshold} />
             <div className="rounded border border-segula-line bg-segula-graphite/70 px-3 py-2 font-mono text-xs text-segula-muted">
-              Latest frame {latestFrame ? formatHex(latestFrame.can_id) : 'waiting'} / buffered {frames.length} / decoded {decodedFrames.length}
+              Latest telemetry {latestRxFrame ? formatHex(latestRxFrame.can_id) : 'waiting'} / buffered {frames.length} / decoded {decodedFrames.length}
             </div>
           </div>
         </section>
@@ -383,7 +397,13 @@ const Dashboard: React.FC<{ transportLabel?: string }> = ({ transportLabel = 'RE
           <FrameTimeline frames={frames} selected={selected} onSelect={selectFrameAndLocate} />
             </section>
             <section className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(420px,0.45fr)]">
-              <DecodedFrames frames={decodedFrames} selected={selected} onSelect={selectFrameAndLocate} />
+              <DecodedFrames
+                frames={decodedFrames}
+                selected={selected}
+                onSelect={selectFrameAndLocate}
+                warning={warningThreshold}
+                critical={criticalThreshold}
+              />
               <FrameDetails frame={selected} latency={selected ? formatLatency(selected) : latencyText} warning={warningThreshold} critical={criticalThreshold} />
             </section>
           </main>
@@ -478,13 +498,15 @@ type AnalyzerField = {
 const clampNumber = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const MAX_ANALYZER_WINDOW_US = 100_000_000;
 const MIN_ANALYZER_WINDOW_US = 20;
-const CAN_BIT_US = 2;
+const CAN_NOMINAL_BIT_US = 2; // 500 kbit/s arbitration phase
+const CAN_FD_DATA_BIT_US = 0.5; // 2 Mbit/s CAN-FD data phase when BRS=1
 const frameLane = (frame: CANFrame): AnalyzerLane => {
   const direction = String(frame.direction || frame.decoded_signals?.direction || '').toLowerCase();
   if (direction === 'tx' || direction === 'rpi_to_stm') return 'rpiToStm';
   if (direction === 'rx' || direction === 'stm_to_rpi') return 'stmToRpi';
   return frame.can_id >= 0x101 && frame.can_id <= 0x108 ? 'rpiToStm' : 'stmToRpi';
 };
+const isRxTelemetryFrame = (frame?: CANFrame) => Boolean(frame && frame.can_id === 0x100 && frameLane(frame) === 'stmToRpi');
 const payloadBytes = (data: string) => (data.match(/[0-9a-fA-F]{2}/g) || []).map((byte) => Number.parseInt(byte, 16));
 const dlcToByteLength = (dlc: number, isFd: boolean) => {
   if (!isFd) return clampNumber(dlc, 0, 8);
@@ -524,37 +546,52 @@ const buildAnalyzerFrame = (frame: CANFrame): { bits: string; fields: AnalyzerFi
   addField('SOF', '0', SEGULA.warning);
   addField(`ID ${formatHex(frame.can_id)}`, idBits, SEGULA.primarySoft);
   if (frame.is_fd) {
-    addField('RRS', '0', SEGULA.steel);
-    addField('IDE', '0', SEGULA.steel);
-    addField('FDF', '1', SEGULA.steel);
-    addField('r0', '0', SEGULA.steel);
-    addField(`BRS ${brs}`, brs, SEGULA.steel);
-    addField(`ESI ${esi}`, esi, SEGULA.steel);
+    addField(`CAN-FD CTRL RRS=1 IDE=0 FDF=1 res=0 BRS=${brs} ESI=${esi}`, `1010${brs}${esi}`, SEGULA.steel);
   } else {
     addField('RTR', '0', SEGULA.steel);
     addField('IDE', '0', SEGULA.steel);
     addField('r0', '0', SEGULA.steel);
   }
   addField(`DLC ${frame.dlc}`, dlcBits, SEGULA.primaryLight);
-  addField(`DATA ${bytes.length ? bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, '0')).join(' ') : '--'}`, dataBits, SEGULA.primary);
-  addField(`CRC ${crcValue(frame, crcWidth)}`, crcBits(frame, crcWidth), SEGULA.danger);
+  addField(`${frame.is_fd && brs === '1' ? 'DATA PHASE ' : ''}DATA ${bytes.length ? bytes.map((byte) => byte.toString(16).toUpperCase().padStart(2, '0')).join(' ') : '--'}`, dataBits, SEGULA.primary);
+  addField(`${frame.is_fd ? `CRC${crcWidth}` : 'CRC15'} ${crcValue(frame, crcWidth)}`, crcBits(frame, crcWidth), SEGULA.danger);
   addField('CRC DEL', '1', SEGULA.danger);
-  addField('ACK', '01', SEGULA.success);
+  addField('ACK SLOT/DEL', '01', SEGULA.success);
   addField('EOF', '1111111', SEGULA.border);
   return { bits, fields };
 };
 const frameBits = (frame: CANFrame) => {
   return buildAnalyzerFrame(frame).bits;
 };
-const frameDurationUs = (frame: CANFrame) => frameBits(frame).slice(0, 128).length * CAN_BIT_US;
+const hasFdBitRateSwitch = (frame: CANFrame) => frame.is_fd && String(frame.decoded_signals?.brs ?? frame.decoded_signals?.BRS ?? '1') !== '0';
+const bitDurationForIndex = (frame: CANFrame, bitIndex: number, totalBits: number) => {
+  if (!hasFdBitRateSwitch(frame)) return CAN_NOMINAL_BIT_US;
+  const dataPhaseStartBit = 17; // SOF + 11-bit ID + RRS/IDE/FDF/res/BRS stay at arbitration rate.
+  const dataPhaseEndBit = Math.max(dataPhaseStartBit, totalBits - 9); // ACK delimiter + EOF return to arbitration rate.
+  return bitIndex >= dataPhaseStartBit && bitIndex < dataPhaseEndBit ? CAN_FD_DATA_BIT_US : CAN_NOMINAL_BIT_US;
+};
+const frameBitOffsetsUs = (frame: CANFrame, totalBits = frameBits(frame).length) => {
+  const offsets = [0];
+  for (let bitIndex = 0; bitIndex < totalBits; bitIndex += 1) {
+    offsets.push(offsets[bitIndex] + bitDurationForIndex(frame, bitIndex, totalBits));
+  }
+  return offsets;
+};
+const frameDurationUs = (frame: CANFrame) => {
+  const bits = frameBits(frame);
+  const offsets = frameBitOffsetsUs(frame, bits.length);
+  return offsets[offsets.length - 1] ?? 0;
+};
 const frameCenterUs = (frame: CANFrame) => frame.timestamp * 1_000_000 + frameDurationUs(frame) * 0.5;
 const sameAnalyzerFrame = (a?: CANFrame, b?: CANFrame) => (
   Boolean(a && b)
-  && a?.timestamp === b?.timestamp
+  && (a?.uid && b?.uid
+    ? a.uid === b.uid
+    : a?.timestamp === b?.timestamp
   && a?.can_id === b?.can_id
   && a?.dlc === b?.dlc
   && a?.data === b?.data
-  && frameLane(a!) === frameLane(b!)
+  && frameLane(a!) === frameLane(b!))
 );
 const formatAnalyzerTime = (timeUs: number, originUs: number) => `+${formatTime(Math.max(0, timeUs - originUs))}`;
 
@@ -628,11 +665,31 @@ const LogicAnalyzerView: React.FC<{
   }, []);
 
   const seekPercent = useCallback((percent: number) => {
-    const { captureStartUs, captureEndUs } = scaleRef.current;
-    const maxStart = Math.max(captureStartUs, captureEndUs - stateRef.current.windowUs);
-    stateRef.current.viewStartUs = captureStartUs + (maxStart - captureStartUs) * (percent / 100);
+    const sourceFrames = stateRef.current.playing ? framesRef.current : frozenFrames.current;
+    const ordered = sourceFrames
+      .filter((frame) => Number.isFinite(frame.timestamp))
+      .slice()
+      .sort((a, b) => a.timestamp - b.timestamp);
+
+    if (ordered.length > 0) {
+      const nextIndex = clampNumber(Math.round((percent / 100) * (ordered.length - 1)), 0, ordered.length - 1);
+      const frame = ordered[nextIndex];
+      const focusUs = frameCenterUs(frame);
+      const currentWindowUs = clampNumber(stateRef.current.windowUs, MIN_ANALYZER_WINDOW_US, MAX_ANALYZER_WINDOW_US);
+      stateRef.current.windowUs = currentWindowUs;
+      stateRef.current.viewStartUs = focusUs - currentWindowUs * 0.5;
+      stateRef.current.cursorTimeUs = focusUs;
+      selectRef.current(frame);
+      publishView({
+        windowUs: currentWindowUs,
+        cursorLabel: formatAnalyzerTime(focusUs, scaleRef.current.originUs),
+        scrollPercent: percent,
+      });
+    } else {
+      publishView({ scrollPercent: percent });
+    }
+
     stateRef.current.followLatest = false;
-    publishView({ scrollPercent: percent });
   }, [publishView]);
 
   const focusFrame = useCallback((frame: CANFrame, windowUs = 1_200) => {
@@ -648,6 +705,40 @@ const LogicAnalyzerView: React.FC<{
       cursorLabel: formatAnalyzerTime(focusUs, scaleRef.current.originUs),
     });
   }, [publishView]);
+
+  const centerFrameWithoutZoom = useCallback((frame: CANFrame) => {
+    const focusUs = frameCenterUs(frame);
+    const currentWindowUs = clampNumber(stateRef.current.windowUs, MIN_ANALYZER_WINDOW_US, MAX_ANALYZER_WINDOW_US);
+    stateRef.current.windowUs = currentWindowUs;
+    stateRef.current.viewStartUs = focusUs - currentWindowUs * 0.5;
+    stateRef.current.cursorTimeUs = focusUs;
+    stateRef.current.followLatest = false;
+    selectRef.current(frame);
+    publishView({
+      windowUs: currentWindowUs,
+      cursorLabel: formatAnalyzerTime(focusUs, scaleRef.current.originUs),
+    });
+  }, [publishView]);
+
+  const stepFrame = useCallback((delta: number) => {
+    const sourceFrames = stateRef.current.playing ? framesRef.current : frozenFrames.current;
+    const ordered = sourceFrames
+      .filter((frame) => Number.isFinite(frame.timestamp))
+      .slice()
+      .sort((a, b) => a.timestamp - b.timestamp);
+    if (ordered.length === 0) return;
+
+    const current = selectedRef.current;
+    let currentIndex = current ? ordered.findIndex((frame) => sameAnalyzerFrame(frame, current)) : -1;
+    if (currentIndex < 0) {
+      const cursor = stateRef.current.cursorTimeUs || ordered[ordered.length - 1].timestamp * 1_000_000;
+      currentIndex = ordered.findIndex((frame) => frameCenterUs(frame) >= cursor);
+      if (currentIndex < 0) currentIndex = ordered.length - 1;
+    }
+
+    const nextIndex = clampNumber(currentIndex + delta, 0, ordered.length - 1);
+    centerFrameWithoutZoom(ordered[nextIndex]);
+  }, [centerFrameWithoutZoom]);
 
   const resetView = useCallback(() => {
     stateRef.current.windowUs = MAX_ANALYZER_WINDOW_US;
@@ -696,15 +787,15 @@ const LogicAnalyzerView: React.FC<{
       }
       if (event.key === '+' || event.key === '=') zoomAt(1.1);
       if (event.key === '-' || event.key === '_') zoomAt(1 / 1.1);
-      if (event.key === 'ArrowRight') panBy(1);
-      if (event.key === 'ArrowLeft') panBy(-1);
+      if (event.key === 'ArrowRight') stepFrame(1);
+      if (event.key === 'ArrowLeft') stepFrame(-1);
       if (event.key.toLowerCase() === 'r') resetView();
       if (event.key.toLowerCase() === 'a') setMarker('A');
       if (event.key.toLowerCase() === 'b') setMarker('B');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [panBy, resetView, setMarker, togglePlaying, zoomAt]);
+  }, [resetView, setMarker, stepFrame, togglePlaying, zoomAt]);
 
   useEffect(() => {
     framesRef.current = frames;
@@ -815,14 +906,14 @@ const LogicAnalyzerView: React.FC<{
       stateRef.current.viewStartUs = clampNumber(stateRef.current.viewStartUs, minStartUs, maxStartUs);
       const viewStartUs = stateRef.current.viewStartUs;
       const viewEndUs = viewStartUs + windowUs;
-      const bitDurationUs = CAN_BIT_US;
       const layouts = ordered
         .map((frame) => {
           const decoded = buildAnalyzerFrame(frame);
           const bits = decoded.bits;
+          const bitOffsetsUs = frameBitOffsetsUs(frame, bits.length);
           const startUs = frame.timestamp * 1_000_000;
-          const endUs = startUs + bits.length * bitDurationUs;
-          return { frame, bits, fields: decoded.fields, lane: frameLane(frame), startUs, endUs };
+          const endUs = startUs + (bitOffsetsUs[bitOffsetsUs.length - 1] ?? 0);
+          return { frame, bits, bitOffsetsUs, fields: decoded.fields, lane: frameLane(frame), startUs, endUs };
         })
         .filter((layout) => layout.endUs >= viewStartUs && layout.startUs <= viewEndUs)
         .slice(-1000);
@@ -885,8 +976,10 @@ const LogicAnalyzerView: React.FC<{
         ctx.fillText('CAN-FD', 42, lane.top + 88);
         ctx.fillStyle = SEGULA.muted;
         ctx.font = '800 13px "JetBrains Mono", monospace';
-        ctx.fillText('H', labelWidth - 42, highY + 4);
-        ctx.fillText('L', labelWidth - 42, lowY + 4);
+        ctx.fillText('1', labelWidth - 52, highY + 4);
+        ctx.fillText('H', labelWidth - 34, highY + 4);
+        ctx.fillText('0', labelWidth - 52, lowY + 4);
+        ctx.fillText('L', labelWidth - 34, lowY + 4);
       });
 
       if (layouts.length === 0) {
@@ -942,8 +1035,8 @@ const LogicAnalyzerView: React.FC<{
         }
 
         layout.fields.forEach((field) => {
-          const sx = x(layout.startUs + field.from * bitDurationUs);
-          const ex = x(layout.startUs + field.to * bitDurationUs);
+          const sx = x(layout.startUs + (layout.bitOffsetsUs[field.from] ?? 0));
+          const ex = x(layout.startUs + (layout.bitOffsetsUs[field.to] ?? 0));
           const visibleWidth = ex - sx;
           if (visibleWidth < 1.5) {
             ctx.strokeStyle = field.color;
@@ -993,8 +1086,8 @@ const LogicAnalyzerView: React.FC<{
         let currentY = highY;
         layout.bits.split('').forEach((bit, bitIndex) => {
           const bitY = bit === '1' ? highY : lowY;
-          const bitStart = x(layout.startUs + bitIndex * bitDurationUs);
-          const bitEnd = x(layout.startUs + (bitIndex + 1) * bitDurationUs);
+          const bitStart = x(layout.startUs + (layout.bitOffsetsUs[bitIndex] ?? 0));
+          const bitEnd = x(layout.startUs + (layout.bitOffsetsUs[bitIndex + 1] ?? 0));
           if (bitIndex === 0) {
             ctx.moveTo(bitStart, bitY);
           } else if (bitY !== currentY) {
@@ -1008,13 +1101,17 @@ const LogicAnalyzerView: React.FC<{
         });
         ctx.stroke();
 
-        if (windowUs <= 2_000 && endX - startX > 220) {
+        if (windowUs <= 2_000 && (isSelected || endX - startX > 120)) {
           ctx.fillStyle = SEGULA.muted;
-          ctx.font = '700 11px "JetBrains Mono", monospace';
-          layout.bits.slice(0, 96).split('').forEach((bit, bitIndex) => {
-            const bitStart = x(layout.startUs + bitIndex * bitDurationUs);
-            const bitEnd = x(layout.startUs + (bitIndex + 1) * bitDurationUs);
-            if (bitEnd - bitStart > 10) ctx.fillText(bit, bitStart + (bitEnd - bitStart) / 2 - 3, lowY + 22);
+          ctx.font = '800 11px "JetBrains Mono", monospace';
+          layout.bits.split('').forEach((bit, bitIndex) => {
+            const bitStart = x(layout.startUs + (layout.bitOffsetsUs[bitIndex] ?? 0));
+            const bitEnd = x(layout.startUs + (layout.bitOffsetsUs[bitIndex + 1] ?? 0));
+            if (bitEnd < labelWidth || bitStart > width - 16) return;
+            if (bitEnd - bitStart > 5.5) {
+              const bitY = bit === '1' ? highY : lowY;
+              ctx.fillText(bit, bitStart + (bitEnd - bitStart) / 2 - 3, bitY + (bit === '1' ? -10 : 20));
+            }
           });
         }
 
@@ -1103,9 +1200,9 @@ const LogicAnalyzerView: React.FC<{
           ? formatTime(Math.abs(stateRef.current.markerBUs - stateRef.current.markerAUs))
           : '';
         const cursorLabel = formatAnalyzerTime(cursorTimeUs, originUs);
-        const scrollPercent = maxStartUs <= captureStartUs
+        const scrollPercent = maxStartUs <= minStartUs
           ? 0
-          : ((viewStartUs - captureStartUs) / (maxStartUs - captureStartUs)) * 100;
+          : ((viewStartUs - minStartUs) / (maxStartUs - minStartUs)) * 100;
         setView((current) => (
           current.playing === stateRef.current.playing
           && Math.abs(current.windowUs - windowUs) < 0.5
@@ -1146,8 +1243,8 @@ const LogicAnalyzerView: React.FC<{
           <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => zoomAt(1 / 1.18)}>-</button>
           <span className="w-24 text-center font-mono text-xs text-segula-muted">{formatTime(view.windowUs)}</span>
           <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => zoomAt(1.18)}>+</button>
-          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => panBy(-1)}>Older</button>
-          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => panBy(1)}>Newer</button>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => stepFrame(-1)}>Older</button>
+          <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={() => stepFrame(1)}>Newer</button>
           <button className="rounded border border-segula-red/70 bg-segula-red/20 px-3 py-1.5 text-sm transition hover:border-segula-red" onClick={() => setMarker('A')}>A</button>
           <button className="rounded border border-segula-red/70 bg-segula-red/20 px-3 py-1.5 text-sm transition hover:border-segula-red" onClick={() => setMarker('B')}>B</button>
           <button className="rounded border border-segula-line bg-segula-graphite px-3 py-1.5 text-sm transition hover:border-segula-blueLight" onClick={clearMarkers}>Clear</button>
@@ -1338,7 +1435,13 @@ const FrameTimeline: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelec
   );
 });
 
-const DecodedFrames: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelect: (frame: CANFrame) => void }> = React.memo(({ frames, selected, onSelect }) => (
+const DecodedFrames: React.FC<{
+  frames: CANFrame[];
+  selected?: CANFrame;
+  onSelect: (frame: CANFrame) => void;
+  warning: number;
+  critical: number;
+}> = React.memo(({ frames, selected, onSelect, warning, critical }) => (
   <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 shadow-panel">
     <div className="border-b border-segula-line px-4 py-3">
       <h2 className="text-sm font-bold uppercase tracking-[0.14em]">Decoded Frames</h2>
@@ -1357,7 +1460,14 @@ const DecodedFrames: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelec
         </thead>
         <tbody className="font-mono">
           {frames.map((frame, index) => {
-            const signals = getFrameSignals(frame);
+            const signals = getFrameSignals(frame, warning, critical);
+            const statusText = signals.severity === 'fault'
+              ? 'FAULT'
+              : signals.severity === 'critical'
+              ? 'CRITICAL'
+              : signals.severity === 'warning'
+              ? 'WARNING'
+              : signals.healthStatus.toUpperCase();
             return (
               <tr
                 key={`${frame.timestamp}-${frame.can_id}-${index}`}
@@ -1372,7 +1482,7 @@ const DecodedFrames: React.FC<{ frames: CANFrame[]; selected?: CANFrame; onSelec
                 <td className="px-3 py-2 text-segula-muted">{frame.data}</td>
                 <td className="px-3 py-2 text-segula-steel">{signals.temperature.toFixed(1)}C / delta {signals.cellDelta.toFixed(1)}C / rate {signals.tempRate.toFixed(1)}C/min</td>
                 <td className={`px-3 py-2 ${signals.severity === 'fault' ? 'text-segula-fault' : signals.severity === 'critical' ? 'text-segula-red' : signals.severity === 'warning' ? 'text-segula-amber' : 'text-segula-green'}`}>
-                  {signals.healthStatus.toUpperCase()}
+                  {statusText}
                 </td>
               </tr>
             );
@@ -1387,6 +1497,10 @@ const FrameDetails: React.FC<{ frame?: CANFrame; latency: string; warning: numbe
   if (!frame) return null;
   const signals = getFrameSignals(frame, warning, critical);
   const analyzerFrame = buildAnalyzerFrame(frame);
+  const bytes = payloadBytes(frame.data);
+  const brs = String(frame.decoded_signals?.brs ?? frame.decoded_signals?.BRS ?? '1') === '0' ? '0' : '1';
+  const esi = String(frame.decoded_signals?.esi ?? frame.decoded_signals?.ESI ?? '0') === '1' ? '1' : '0';
+  const crcWidth = frame.is_fd ? (bytes.length > 16 ? 21 : 17) : 15;
   return (
     <section className="rounded-md border border-segula-line bg-segula-navyPanel/92 p-4 shadow-panel">
       <div className="mb-3 flex items-center justify-between">
@@ -1400,9 +1514,10 @@ const FrameDetails: React.FC<{ frame?: CANFrame; latency: string; warning: numbe
           ['Temp Rate', `${signals.tempRate.toFixed(1)} C/min`],
           ['Cell Delta', `${signals.cellDelta.toFixed(1)} C`],
           ['Sensor', signals.sensorStatus],
-          ['CRC', signals.crc ?? 'OK'],
+          ['Frame Type', frame.is_fd ? `CAN-FD FDF=1 BRS=${brs} ESI=${esi}` : 'Classical CAN'],
+          ['CRC', frame.is_fd ? `CRC${crcWidth}` : (signals.crc ?? 'OK')],
           ['Frame Bits', `${analyzerFrame.bits.length} bits`],
-          ['Frame Time', formatTime(analyzerFrame.bits.length * CAN_BIT_US)],
+          ['Frame Time', formatTime(frameDurationUs(frame))],
           ['Latency', latency],
           ['Reception', new Date(frame.timestamp * 1000).toLocaleTimeString()],
         ].map(([label, value]) => (

@@ -1,0 +1,117 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: RBPI STM32
+
+
+BO_ 264 CMD_AcknowledgeFault: 1 RBPI
+ SG_ FaultCode : 0|8@1+ (1,0) [0|4] ""  STM32
+
+BO_ 263 CMD_Sleep: 0 RBPI
+
+BO_ 262 CMD_Thresholds: 6 RBPI
+ SG_ CriticalLevel : 16|16@1+ (0.1,0) [0|100] "�C"  STM32
+ SG_ WarningLevel : 0|16@1+ (0.1,0) [0|100] "�C"  STM32
+
+BO_ 259 CMD_TxControl: 1 RBPI
+ SG_ EnableFlag : 0|8@1+ (1,0) [0|1] ""  STM32
+
+BO_ 258 CMD_FaultInject: 0 RBPI
+
+BO_ 257 CMD_Reset: 0 RBPI
+
+BO_ 256 BMS_TempStatus: 8 STM32
+ SG_ SensorStatus : 34|2@1+ (1,0) [0|3] ""  RBPI
+ SG_ CellDelta : 26|8@1+ (0.1,0) [0|20] "�C"  RBPI
+ SG_ TempRate : 18|8@1- (0.1,0) [-20|20] "�C/min"  RBPI
+ SG_ HealthStatus : 16|2@1+ (1,0) [0|3] ""  RBPI
+ SG_ Temperature : 0|16@1+ (0.1,-40) [-40|100] "�C"  RBPI
+
+
+
+CM_ SG_ 264 FaultCode "Fault type to acknowledge
+";
+CM_ BO_ 263 "Enter low-power mode�
+";
+CM_ SG_ 262 CriticalLevel "Dynamically adjust temperature warning and critical thresholds Critical State
+";
+CM_ SG_ 262 WarningLevel "Dynamically adjust temperature warning and critical thresholds Warning State
+";
+CM_ SG_ 259 EnableFlag "0=disable Tx, 1=enable Tx
+";
+CM_ BO_ 258 "Force FAULT state (test mode)
+";
+CM_ BO_ 257 "Reset BMS to Normal";
+CM_ SG_ 256 SensorStatus "Sensor status 0=OK,1=Degraded,2=Failed,3=Reserved
+
+";
+CM_ SG_ 256 CellDelta "Max cell temperature difference
+";
+CM_ SG_ 256 TempRate "Rate of temperature change
+Positive = heating, negative = cooling";
+CM_ SG_ 256 HealthStatus "0=Normal,1=Warning,2=Critical,3=Fault";
+CM_ SG_ 256 Temperature "Battery temperature (scaled)";
+BA_DEF_  "MultiplexExtEnabled" ENUM  "No","Yes";
+BA_DEF_ BO_  "CANFD_BRS" ENUM  "0","1";
+BA_DEF_  "DBName" STRING ;
+BA_DEF_  "BusType" STRING ;
+BA_DEF_ BU_  "NodeLayerModules" STRING ;
+BA_DEF_ BU_  "ECU" STRING ;
+BA_DEF_ BU_  "CANoeJitterMax" INT 0 0;
+BA_DEF_ BU_  "CANoeJitterMin" INT 0 0;
+BA_DEF_ BU_  "CANoeDrift" INT 0 0;
+BA_DEF_ BU_  "CANoeStartDelay" INT 0 0;
+BA_DEF_ BO_  "VFrameFormat" ENUM  "StandardCAN","ExtendedCAN","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_DEF_  "MultiplexExtEnabled" "No";
+BA_DEF_DEF_  "CANFD_BRS" "1";
+BA_DEF_DEF_  "DBName" "";
+BA_DEF_DEF_  "BusType" "";
+BA_DEF_DEF_  "NodeLayerModules" "";
+BA_DEF_DEF_  "ECU" "";
+BA_DEF_DEF_  "CANoeJitterMax" 0;
+BA_DEF_DEF_  "CANoeJitterMin" 0;
+BA_DEF_DEF_  "CANoeDrift" 0;
+BA_DEF_DEF_  "CANoeStartDelay" 0;
+BA_DEF_DEF_  "VFrameFormat" "StandardCAN";
+BA_ "BusType" "CAN FD";
+BA_ "DBName" "BMS_CANFD";
+BA_ "VFrameFormat" BO_ 264 14;
+BA_ "VFrameFormat" BO_ 263 14;
+BA_ "VFrameFormat" BO_ 262 14;
+BA_ "VFrameFormat" BO_ 259 14;
+BA_ "VFrameFormat" BO_ 258 14;
+BA_ "VFrameFormat" BO_ 257 14;
+BA_ "VFrameFormat" BO_ 256 14;
+

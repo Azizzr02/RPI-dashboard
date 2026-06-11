@@ -62,15 +62,24 @@ const normalizeDecodedSignals = (signals: Record<string, any> = {}) => {
 const normalizeFrame = (data: any) => {
   const decoded = normalizeDecodedSignals(data.decoded_signals || data.decoded || {});
   const direction = String(data.direction || (decoded as Record<string, any>).direction || 'rx').toLowerCase() === 'tx' ? 'tx' : 'rx';
+  const clientReceivedAt = Date.now() / 1000;
+  const timestamp = normalizeTimestamp(data.timestamp);
+  const receivedAt = normalizeTimestamp(data.received_at ?? data.timestamp ?? clientReceivedAt);
+  const serverLatencyMs = Number(data.latency_ms);
   return {
     ...data,
-    timestamp: normalizeTimestamp(data.timestamp),
-    received_at: normalizeTimestamp(data.received_at ?? Date.now() / 1000),
+    timestamp,
+    received_at: receivedAt,
+    client_received_at: clientReceivedAt,
+    latency_ms: Number.isFinite(serverLatencyMs)
+      ? Math.max(0, serverLatencyMs)
+      : Math.max(0, (receivedAt - timestamp) * 1000),
     can_id: typeof data.can_id === 'string' ? parseInt(data.can_id, 16) : data.can_id,
     dlc: data.dlc ?? (typeof data.data === 'string' ? data.data.trim().split(/\s+/).filter(Boolean).length : 0),
     data: typeof data.data === 'string' ? data.data.toUpperCase() : '',
     is_fd: Boolean(data.is_fd),
     direction,
+    uid: data.uid || `${direction}-${timestamp.toFixed(6)}-${data.can_id}-${data.dlc}-${data.data}`,
     decoded_signals: { ...decoded, direction },
   };
 };
@@ -90,56 +99,64 @@ const App: React.FC = () => {
   const [wsConnected, setWsConnected] = useState(false);
 
   useEffect(() => {
+    const handleTemperatureUpdate = (data: any) => {
+      const temperature = Math.round(Number(data.temperature ?? 0) * 10) / 10;
+      const point = {
+        timestamp: normalizeTimestamp(data.timestamp),
+        temperature,
+        health_status: normalizeHealth(data.health_status, temperature),
+        temp_rate: Math.round(Number(data.temp_rate ?? 0) * 10) / 10,
+        cell_delta: Math.round(Number(data.cell_delta ?? 0) * 10) / 10,
+        sensor_status: normalizeSensor(data.sensor_status),
+      };
+      lastTelemetryPushAt.current = Date.now();
+      updateTelemetry(point);
+    };
+
+    const handleTelemetryHistoryRecovered = (data: any) => {
+      if (Array.isArray(data)) {
+        data.forEach((point) => appendTelemetry(point));
+      }
+    };
+
+    const handleFrameReceived = (data: any) => {
+      const frame = normalizeFrame(data);
+      addFrame(frame);
+      (window as any).__latencies = (window as any).__latencies || [];
+      (window as any).__latencies.push(frame.latency_ms ?? 0);
+      if (frame.can_id === 0x100 && Date.now() - lastTelemetryPushAt.current > 900) {
+        const point = {
+          timestamp: frame.timestamp,
+          temperature: Math.round(Number(frame.decoded_signals.temperature ?? 0) * 10) / 10,
+          health_status: frame.decoded_signals.health_status,
+          temp_rate: Math.round(Number(frame.decoded_signals.temp_rate ?? 0) * 10) / 10,
+          cell_delta: Math.round(Number(frame.decoded_signals.cell_delta ?? 0) * 10) / 10,
+          sensor_status: frame.decoded_signals.sensor_status,
+        };
+        updateTelemetry(point);
+      }
+    };
+
+    const handleSystemAlert = (data: any) => {
+      addEvent({
+        timestamp: Date.now() / 1000,
+        event_type: data.event_type || 'alert',
+        severity: data.severity || 'warning',
+        message: data.message,
+      });
+    };
+
+    const handleConnectionStatus = (data: any) => {
+      setConnected(data.connected);
+    };
+
     const initializeApp = async () => {
       try {
-        wsClient.on('temperature_update', (data) => {
-          const temperature = Math.round(Number(data.temperature ?? 0) * 10) / 10;
-          const point = {
-            timestamp: normalizeTimestamp(data.timestamp),
-            temperature,
-            health_status: normalizeHealth(data.health_status, temperature),
-            temp_rate: Math.round(Number(data.temp_rate ?? 0) * 10) / 10,
-            cell_delta: Math.round(Number(data.cell_delta ?? 0) * 10) / 10,
-            sensor_status: normalizeSensor(data.sensor_status),
-          };
-          lastTelemetryPushAt.current = Date.now();
-          updateTelemetry(point);
-        });
-
-        wsClient.on('telemetry_history_recovered', (data) => {
-          if (Array.isArray(data)) {
-            data.forEach((point) => appendTelemetry(point));
-          }
-        });
-
-        wsClient.on('frame_received', (data) => {
-          const frame = normalizeFrame(data);
-          addFrame(frame);
-          if (frame.can_id === 0x100 && Date.now() - lastTelemetryPushAt.current > 900) {
-            const point = {
-              timestamp: frame.timestamp,
-              temperature: Math.round(Number(frame.decoded_signals.temperature ?? 0) * 10) / 10,
-              health_status: frame.decoded_signals.health_status,
-              temp_rate: Math.round(Number(frame.decoded_signals.temp_rate ?? 0) * 10) / 10,
-              cell_delta: Math.round(Number(frame.decoded_signals.cell_delta ?? 0) * 10) / 10,
-              sensor_status: frame.decoded_signals.sensor_status,
-            };
-            updateTelemetry(point);
-          }
-        });
-
-        wsClient.on('system_alert', (data) => {
-          addEvent({
-            timestamp: Date.now() / 1000,
-            event_type: data.event_type || 'alert',
-            severity: data.severity || 'warning',
-            message: data.message,
-          });
-        });
-
-        wsClient.on('connection_status', (data) => {
-          setConnected(data.connected);
-        });
+        wsClient.on('temperature_update', handleTemperatureUpdate);
+        wsClient.on('telemetry_history_recovered', handleTelemetryHistoryRecovered);
+        wsClient.on('frame_received', handleFrameReceived);
+        wsClient.on('system_alert', handleSystemAlert);
+        wsClient.on('connection_status', handleConnectionStatus);
 
         const liveConnection = (async () => {
           console.log('Connecting to WebSocket...');
@@ -194,6 +211,11 @@ const App: React.FC = () => {
     initializeApp();
 
     return () => {
+      wsClient.off('temperature_update', handleTemperatureUpdate);
+      wsClient.off('telemetry_history_recovered', handleTelemetryHistoryRecovered);
+      wsClient.off('frame_received', handleFrameReceived);
+      wsClient.off('system_alert', handleSystemAlert);
+      wsClient.off('connection_status', handleConnectionStatus);
       wsClient.disconnect();
     };
   }, [setConnected, setTelemetryHistory, appendTelemetry, updateTelemetry, setRecentFrames, setRecentEvents, setCurrentTelemetry, addFrame, addEvent]);

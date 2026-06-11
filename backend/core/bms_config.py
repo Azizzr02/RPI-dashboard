@@ -1,11 +1,14 @@
 # bms_config.py
 # Central configuration for the BMS supervisor
 
-# CAN interface - Classical CAN (not CAN-FD)
-CAN_INTERFACE = 'can0'           # SocketCAN interface
+# CAN interface - CAN-FD over SocketCAN
+CAN_INTERFACE = 'can0'           # Use 'vcan0' for virtual CAN-FD testing
 CAN_BUSTYPE = 'socketcan'
-CAN_BITRATE = 500000             # 500 KBPS
-CAN_FD = False                   # Classical CAN (not CAN-FD)
+CAN_BITRATE = 500000             # 500 kbit/s arbitration phase
+CAN_DBITRATE = 2000000           # 2 Mbit/s data phase
+CAN_SAMPLE_POINT = 0.65625       # 65.625%
+CAN_DSAMPLE_POINT = 0.6875       # 68.75%
+CAN_FD = True                    # Enable CAN-FD frame format
 
 # CAN message IDs (from DBC)
 BMS_TELEMETRY_ID = 0x100

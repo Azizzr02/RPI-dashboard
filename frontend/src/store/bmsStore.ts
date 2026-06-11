@@ -12,6 +12,7 @@ let pendingFrames: CANFrame[] = [];
 let frameFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
 const frameSignature = (frame: CANFrame) => {
+  if (frame.uid) return frame.uid;
   const signals = frame.decoded_signals || {};
   return [
     frame.direction || signals.direction || 'rx',
